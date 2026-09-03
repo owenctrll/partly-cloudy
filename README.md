@@ -1,6 +1,6 @@
 # partly-cloudy
 
-# environment set up
+## environment set up
 
 before running the project, install: 
 -git
