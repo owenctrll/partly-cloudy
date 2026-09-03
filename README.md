@@ -12,6 +12,8 @@ before running the project, install:
 
 -an IDE of your choice
 
+Verify you have them by checking the version no.
+
 Maven does not need to be installed seperately because its contained in the project 
 
 ## clone the repository:
