@@ -20,18 +20,19 @@ git clone https://github.com/owenctrll/partly-cloudy.git
 cd partly-cloudy
 
 ## running the back end
-open a terminal in the project directory
+open a terminal in the project directory and run:
 
 cd backend
 
 .\mvnw.cmd spring-boot:run
+
 
 the back end is running at http://localhost:8080
 
 the test endpoint is http://localhost:8080/api/test
 
 ## running the front end
-open a second terminal
+open a second terminal and run:
 
 cd frontend
 
