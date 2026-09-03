@@ -1,5 +1,6 @@
 # partly-cloudy
 
+
 ## environment set up
 
 before running the project, install: 
@@ -20,6 +21,8 @@ Maven does not need to be installed seperately because its contained in the proj
 git clone https://github.com/owenctrll/partly-cloudy.git
 
 cd partly-cloudy
+
+code .
 
 ## running the back end
 open a terminal in the project directory and run:
