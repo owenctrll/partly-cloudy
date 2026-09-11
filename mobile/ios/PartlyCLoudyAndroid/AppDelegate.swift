@@ -24,7 +24,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     window = UIWindow(frame: UIScreen.main.bounds)
 
     factory.startReactNative(
-      withModuleName: "PartlyCLoudyAndroid",
+      withModuleName: "PartlyCloudy",
       in: window,
       launchOptions: launchOptions
     )
