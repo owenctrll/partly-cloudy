@@ -1,0 +1,96 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors, radius, spacing, typography } from '../constants/theme';
+import { SavedLocation, WeatherAlert, WeatherSnapshot } from '../types';
+
+interface Props {
+  location: SavedLocation;
+  snapshot?: WeatherSnapshot;
+  activeAlert?: WeatherAlert;
+  onPress: () => void;
+}
+
+export function LocationCard({ location, snapshot, activeAlert, onPress }: Props) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        activeAlert && {
+          borderLeftWidth: 4,
+          borderLeftColor: colors.severity[activeAlert.severity],
+        },
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${location.city}, ${location.state}. ${
+        activeAlert ? `Active alert: ${activeAlert.headline}` : 'No active alerts'
+      }`}
+    >
+      <View style={styles.headerRow}>
+        <Text style={styles.cityText}>
+          {location.city}, {location.state}
+        </Text>
+        {snapshot && (
+          <Text style={styles.tempText}>{Math.round(snapshot.temperatureF)}°F</Text>
+        )}
+      </View>
+
+      {snapshot ? (
+        <Text style={styles.forecastText}>{snapshot.shortForecast}</Text>
+      ) : (
+        <Text style={styles.mutedText}>Weather unavailable</Text>
+      )}
+
+      {activeAlert && (
+        <View style={styles.alertPill}>
+          <Text
+            style={[styles.alertText, { color: colors.severity[activeAlert.severity] }]}
+            numberOfLines={1}
+          >
+            {activeAlert.headline}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pressed: { opacity: 0.7 },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cityText: { ...typography.h2, color: colors.text },
+  tempText: { ...typography.h2, color: colors.text },
+  forecastText: {
+    ...typography.body,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+  },
+  mutedText: {
+    ...typography.body,
+    color: colors.textMuted,
+    marginTop: spacing.xs,
+    fontStyle: 'italic',
+  },
+  alertPill: {
+    marginTop: spacing.sm,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.lg,
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surfaceAlt,
+  },
+  alertText: { ...typography.caption, fontWeight: '700' },
+});

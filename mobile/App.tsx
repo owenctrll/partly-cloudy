@@ -1,51 +1,12 @@
 /**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
+ * Partly Cloudy — mobile app entry point.
  * @format
  */
-/** Original
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
 
-function App() {
-  const isDarkMode = useColorScheme() === 'dark';
-
-  return (
-    <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
-    </SafeAreaProvider>
-  );
-}
-
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
-
-export default App;
-*/
-
-// Chat GPT given
+/** Backend connectivity smoke test (prior version, kept for reference —
+ * this confirmed the RN app could reach the Spring Boot backend on the
+ * Android emulator's host alias. Worth re-running after any backend or
+ * emulator networking change.
 import React, {useEffect, useState} from 'react';
 import {SafeAreaView, Text, StyleSheet} from 'react-native';
 
@@ -71,21 +32,23 @@ function App() {
     </SafeAreaView>
   );
 }
+*/
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginBottom: 20,
-  },
-  message: {
-    fontSize: 18,
-  },
-});
+import React from 'react';
+import { SafeAreaView, StatusBar } from 'react-native';
+import { DashboardScreen } from './src/screens/DashboardScreen';
+import { colors } from './src/constants/theme';
+
+// SPRINT 1: mounts only the dashboard, running against mock data
+// (src/mocks/dashboardMockData.ts). No backend calls yet — see
+// src/screens/DashboardScreen.tsx for what's deferred and why.
+function App() {
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <DashboardScreen />
+    </SafeAreaView>
+  );
+}
 
 export default App;
