@@ -10,10 +10,16 @@
     "test": "jest"
   },
   "dependencies": {
+<<<<<<< HEAD
     "@react-native-firebase/app": "^26.4.0",
     "@react-native/new-app-screen": "0.87.1",
     "react": "19.2.3",
     "react-native": "0.87.1",
+=======
+    "react": "19.2.3",
+    "react-native": "0.87.1",
+    "@react-native/new-app-screen": "0.87.1",
+>>>>>>> 4e5f09731dc7e57cb8c2d199113b94ccccbd43d3
     "react-native-safe-area-context": "^5.5.2"
   },
   "devDependencies": {
@@ -40,4 +46,8 @@
   "engines": {
     "node": ">= 22.11.0"
   }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> 4e5f09731dc7e57cb8c2d199113b94ccccbd43d3

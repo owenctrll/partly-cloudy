@@ -1,7 +1,10 @@
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+<<<<<<< HEAD
 apply plugin: 'com.google.gms.google-services'
+=======
+>>>>>>> 4e5f09731dc7e57cb8c2d199113b94ccccbd43d3
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -79,9 +82,12 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.partlycloudy"
+<<<<<<< HEAD
     buildFeatures {
         buildConfig = true
     }
+=======
+>>>>>>> 4e5f09731dc7e57cb8c2d199113b94ccccbd43d3
     defaultConfig {
         applicationId "com.partlycloudy"
         minSdkVersion rootProject.ext.minSdkVersion
