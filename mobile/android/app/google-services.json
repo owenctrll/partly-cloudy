@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "487505407271",
+    "project_id": "partlycloudy-8c8cd",
+    "storage_bucket": "partlycloudy-8c8cd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:487505407271:android:c148832ed7d03f1e728d02",
+        "android_client_info": {
+          "package_name": "com.partlycloudy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjkr8iQi-5p-ndAo9eTiTHQu6k_o2xLKs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

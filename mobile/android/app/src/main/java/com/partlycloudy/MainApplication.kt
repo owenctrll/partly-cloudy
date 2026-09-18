@@ -1,4 +1,4 @@
-package com.partlycloudyandroid
+package com.partlycloudy
 
 import android.app.Application
 import com.facebook.react.PackageList
