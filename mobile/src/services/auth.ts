@@ -1,0 +1,110 @@
+// Context: This file contains functions that interact with Firebase Authentication.
+// Contains code from Chatgpt
+
+// Import Firebase Authentication from React Native Firebase.
+// This gives our app access to Firebase's sign-up, sign-in, sign-out,
+// and current-user functionality.
+//import auth from '@react-native-firebase/auth';
+
+// Import the Firebase Authentication functions we need.
+// React Native Firebase's current Auth API uses the modular functions.
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+
+  // Import the modular Firebase ID token function.
+  getIdToken as firebaseGetIdToken,
+} from '@react-native-firebase/auth';
+
+// Get the Firebase Authentication instance for the default Firebase app.
+const auth = getAuth();
+
+// Login
+
+// Creates a new Firebase Authentication account using an email and password.
+// The email and password come from the screen that calls this function.
+export const signUp = async (email: string, password: string) => {
+
+  // createUserWithEmailAndPassword() sends the email and password to Firebase.
+  // Firebase checks the information and creates a new authentication account.
+  //
+  // "await" pauses this function until Firebase finishes the operation.
+  // The result contains information about the newly created user.
+  const userCredential = await createUserWithEmailAndPassword(
+    auth,
+    email,
+    password,
+  );
+
+  // Return the Firebase user object to whatever part of the app
+  // called signUp().
+  //
+  // This gives us information such as the user's Firebase UID and email.
+  return userCredential.user;
+};
+
+
+// Signs an existing user into Firebase using their email and password.
+export const signIn = async (email: string, password: string) => {
+
+  // Sends the user's login information to Firebase.
+  // Firebase checks whether the email and password are valid.
+  const userCredential = await signInWithEmailAndPassword(
+    auth,
+    email,
+    password,
+  );
+
+  // Return the authenticated Firebase user.
+  return userCredential.user;
+};
+
+
+// Signs the currently authenticated user out of Firebase.
+export const signOut = async () => {
+
+  // Tells Firebase to end the current authentication session.
+  // After this finishes, auth().currentUser will be null.
+  await firebaseSignOut(auth);
+};
+
+
+// Gets the user who is currently signed in.
+export const getCurrentUser = () => {
+
+  // Firebase keeps track of the current authentication state.
+  // If someone is signed in, this returns their User object.
+  // If nobody is signed in, this returns null.
+  return auth.currentUser;
+};
+
+// Login End
+
+// Gets the Firebase ID token for the currently signed-in user.
+// The backend will eventually use this token to verify the user's identity.
+export const getIdToken = async () => {
+
+  // Get the currently signed-in Firebase user.
+  const user = auth.currentUser;
+
+  // If there is no signed-in user, there is no token to retrieve.
+  if (!user) {
+    throw new Error('No user is currently signed in.');
+  }
+
+  // Ask Firebase for the ID token belonging to this user.
+  //
+  // firebaseGetIdToken() is the modular React Native Firebase function.
+  // We pass the current Firebase User object to it.
+  const token = await firebaseGetIdToken(user);
+
+  // Return the token to the screen that requested it.
+  return token;
+};
+
+// async --> process that takes time to complete, so we don't want to block the rest of the app while waiting for it to finish. Instead, we "await" the result and continue when it's ready
+// await --> pauses the execution of the function until the asynchronous operation is complete. It allows us to write asynchronous code in a more synchronous style, making it easier to read and understand.
+
+// export so other areas can use these functions (frontend screens, etc.)
