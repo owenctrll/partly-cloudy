@@ -12,6 +12,8 @@ public class WeatherAlert {
     private String instruction;
     private String effective;
     private String expires;
+    private String id;
+    private String senderName;
 
     // Getters and setters
     public WeatherAlert() {
@@ -27,7 +29,9 @@ public class WeatherAlert {
             String description,
             String instruction,
             String effective,
-            String expires) {
+            String expires,
+            String id,
+            String senderName) {
 
         this.event = event;
         this.severity = severity;
@@ -39,6 +43,8 @@ public class WeatherAlert {
         this.instruction = instruction;
         this.effective = effective;
         this.expires = expires;
+        this.id = id;
+        this.senderName = senderName;
     }
 
     public String getEvent() {
@@ -119,5 +125,21 @@ public class WeatherAlert {
 
     public void setExpires(String expires) {
         this.expires = expires;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public String getSenderName() {
+        return senderName;
+    }
+
+    public void setSenderName(String senderName) {
+        this.senderName = senderName;
     }
 }

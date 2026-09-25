@@ -40,6 +40,8 @@ public class NwsService {
 
                     WeatherAlert alert = new WeatherAlert();
 
+                    alert.setId(getText(feature, "id"));
+                    alert.setSenderName(getText(properties, "senderName"));
                     alert.setEvent(getText(properties, "event"));
                     alert.setSeverity(getText(properties, "severity"));
                     alert.setUrgency(getText(properties, "urgency"));
