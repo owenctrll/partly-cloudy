@@ -151,6 +151,46 @@ function App() {
     }
   };
 
+  const handleBackendAuthTest = async () => {
+  try {
+    // Get the Firebase ID token for the currently signed-in user.
+    const token = await getIdToken();
+
+    // Send the Firebase ID token to the Spring Boot backend.
+    const response = await fetch(
+      'http://10.0.2.2:8080/api/auth-test',
+      {
+        method: 'GET',
+
+        // Send the token using the standard Authorization header.
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    // Read the backend response.
+    const responseText = await response.text();
+
+    // Display the result without displaying the actual token.
+    setTokenMessage(
+      `Backend response (${response.status}): ${responseText}`,
+    );
+
+    // Also print the result to Metro/React Native logs.
+    console.log('Backend auth response:', response.status);
+    console.log('Backend auth response body:', responseText);
+
+  } catch (error) {
+    // Handle token or network errors.
+    setTokenMessage(
+      `Backend authentication test failed: ${String(error)}`,
+    );
+
+    console.log('Backend authentication test failed:', error);
+  }
+};
+
   // Display this while Firebase checks the login state.
   if (loading) {
     return (
@@ -219,6 +259,11 @@ function App() {
             }}>
             {tokenMessage}
           </Text>
+
+          <Button
+  title="Test Backend Authentication"
+  onPress={handleBackendAuthTest}
+/>
 
           {/* Sign the user out of Firebase Authentication. */}
           <Button
