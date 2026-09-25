@@ -45,7 +45,7 @@ import { colors } from './src/constants/theme';
 function App() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle="light-content" />
       <DashboardScreen />
     </SafeAreaView>
   );
