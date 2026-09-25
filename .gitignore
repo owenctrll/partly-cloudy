@@ -33,3 +33,7 @@ frontend/dist/
 
 # Backend build output
 backend/target/
+
+# IDE settings
+.idea/
+.vscode/
