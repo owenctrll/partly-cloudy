@@ -151,6 +151,7 @@ function App() {
     }
   };
 
+    // This function tests whether the Spring Boot backend can authenticate the user using the Firebase ID token.
   const handleBackendAuthTest = async () => {
   try {
     // Get the Firebase ID token for the currently signed-in user.
@@ -189,7 +190,102 @@ function App() {
 
     console.log('Backend authentication test failed:', error);
   }
-};
+  };
+
+  const handleGetUser = async () => {
+  try {
+    // Get the Firebase ID token for the currently signed-in user.
+    const token = await getIdToken();
+
+    // Send the token to the backend.
+    const response = await fetch(
+      'http://10.0.2.2:8080/api/user',
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    // Read the backend response as JSON.
+    const responseData = await response.json();
+
+    // Display the result in the temporary signed-in screen.
+    setTokenMessage(
+      `User response (${response.status}): ${JSON.stringify(
+        responseData,
+      )}`,
+    );
+
+    // Print the response to Metro for easier debugging.
+    console.log('User response:', response.status);
+    console.log('User response body:', responseData);
+
+  } catch (error) {
+
+    // Display any error that occurs.
+    setTokenMessage(
+      `Could not retrieve user: ${String(error)}`,
+    );
+
+    console.log('Could not retrieve user:', error);
+  }
+  };
+
+  // This function tests creating a location through the backend.
+const handleCreateLocation = async () => {
+  try {
+    // Get the Firebase ID token for the currently signed-in user.
+    const token = await getIdToken();
+
+    // Send the location to the Spring Boot backend.
+    const response = await fetch(
+      'http://10.0.2.2:8080/api/locations',
+      {
+        // POST means we are creating new data.
+        method: 'POST',
+
+        // Send the Firebase token and tell the backend we are sending JSON.
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+
+        // Send the location information as JSON.
+        body: JSON.stringify({
+          cityName: 'Stillwater',
+          stateName: 'Oklahoma',
+          latitude: 36.1156,
+          longitude: -97.0584,
+        }),
+      },
+    );
+
+    // Read the backend response as JSON.
+    const responseData = await response.json();
+
+    // Show the result on the temporary test screen.
+    setTokenMessage(
+      `Create location response (${response.status}): ${JSON.stringify(
+        responseData,
+      )}`,
+    );
+
+    // Also print the response in Metro/Logcat.
+    console.log('Create location response:', response.status);
+    console.log('Create location response body:', responseData);
+
+  } catch (error) {
+    // Display an error if the request fails.
+    setTokenMessage(
+      `Could not create location: ${String(error)}`,
+    );
+
+    // Print the error for debugging.
+    console.log('Could not create location:', error);
+  }
+  };
 
   // Display this while Firebase checks the login state.
   if (loading) {
@@ -260,10 +356,22 @@ function App() {
             {tokenMessage}
           </Text>
 
+          {/* Test whether the Spring Boot backend can authenticate the user using the Firebase ID token. */}
           <Button
-  title="Test Backend Authentication"
-  onPress={handleBackendAuthTest}
-/>
+            title="Test Backend Authentication"
+            onPress={handleBackendAuthTest}
+          />
+          
+          {/* Test whether the Spring Boot backend can retrieve the authenticated user's document using the Firebase ID token. */}
+          <Button
+            title="Get Firestore User"
+            onPress={handleGetUser}
+          />
+
+          <Button
+            title="Create Test Location"
+            onPress={handleCreateLocation}
+          />
 
           {/* Sign the user out of Firebase Authentication. */}
           <Button

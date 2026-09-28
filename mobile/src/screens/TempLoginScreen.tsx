@@ -25,7 +25,7 @@ import {
 // These functions keep the Firebase-specific code separate from the
 // visual login screen. The final frontend can use the same functions
 // without needing to know how Firebase itself works.
-import {signIn, signUp, getIdToken} from '../services/auth';
+import {signIn, signUp, getIdToken, createBackendUser} from '../services/auth';
 
 
 // Define the TempLoginScreen React component.
@@ -43,6 +43,11 @@ function TempLoginScreen() {
   // The password is kept in component state so it can be passed to
   // Firebase when the user presses Sign In or Create Account.
   const [password, setPassword] = useState('');
+
+  // Store the display name entered by the user.
+  //
+  // This will eventually be stored in the user's Firestore document.
+  const [displayName, setDisplayName] = useState('');
 
   // Store a message that can be displayed to the user.
   //
@@ -81,26 +86,38 @@ function TempLoginScreen() {
   };
 
 
-  // This function runs when the user presses Create Account.
+  // This function runs when a new account is created.
   const handleSignUp = async () => {
 
-    // Try to create a new Firebase Authentication account.
+    // Try to create the Firebase Authentication account.
     try {
-      // Send the email and password to our authentication service.
+
+      // Create the account in Firebase Authentication.
       //
-      // auth.ts then sends these values to Firebase.
+      // Firebase creates the user's unique UID when the
+      // account is successfully created.
       await signUp(email, password);
 
-      // If Firebase successfully creates the account,
-      // tell the user that registration succeeded.
-      setMessage('Account created successfully!');
+      // Now that Firebase has created and signed in the user,
+      // create the corresponding user document in Firestore
+      // through the Spring Boot backend.
+      const backendResponse = await createBackendUser(displayName);
+
+      // Display the backend response for testing.
+      //
+      // The final frontend can replace this with a normal
+      // account-created message.
+      setMessage(
+        `Account created successfully!\n${JSON.stringify(
+          backendResponse,
+        )}`,
+      );
 
     } catch (error) {
 
-      // Firebase throws an error if account creation fails.
+      // Firebase or the backend can throw an error.
       //
-      // The final frontend can convert these errors into messages
-      // that are easier for users to understand.
+      // Display the error while we are testing the integration.
       setMessage(`Sign up failed: ${String(error)}`);
     }
   };
@@ -136,6 +153,23 @@ function TempLoginScreen() {
       {/* Display the application name at the top of the screen. */}
       <Text style={styles.title}>Partly Cloudy</Text>
 
+      {/* Display name input field. */}
+      <TextInput
+        // Apply the same styling as the other input fields.
+        style={styles.input}
+
+        // Show a hint when the field is empty.
+        placeholder="Username / Display Name"
+
+        // Connect the TextInput to the displayName state.
+        value={displayName}
+
+        // Update the display name whenever the user types.
+        onChangeText={setDisplayName}
+
+        // Do not automatically capitalize the username.
+         autoCapitalize="none"
+      />
 
       {/* Email input field. */}
       <TextInput
@@ -194,7 +228,15 @@ function TempLoginScreen() {
         />
 
       </View>
-
+      
+      {/* Temporary button used to test Firebase account creation
+      and Firestore user creation. */}
+      <View style={styles.button}>
+        <Button
+          title="Create Account"
+          onPress={handleSignUp}
+        />
+      </View>
 
       <View style={styles.button}>
         {/* Temporary button used to test Firebase ID-token retrieval. */}

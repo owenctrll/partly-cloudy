@@ -104,6 +104,47 @@ export const getIdToken = async () => {
   return token;
 };
 
+// Creates the authenticated user's document in the backend Firestore database.
+export const createBackendUser = async (displayName: string) => {
+
+  // Get the Firebase ID token for the currently signed-in user.
+  const token = await getIdToken();
+
+  // Send the Firebase ID token to the Spring Boot backend.
+  const response = await fetch(
+    'http://10.0.2.2:8080/api/user',
+    {
+      // POST tells the backend that we want to create a user document.
+      method: 'POST',
+
+      // Send the Firebase ID token using the Authorization header.
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+
+      // Send the display name as JSON.
+      body: JSON.stringify({
+        displayName: displayName,
+      }),
+    },
+  );
+
+  // Convert the backend response into JSON.
+  const responseData = await response.json();
+
+  // If the backend returned an error, throw it so the
+  // screen can display the problem.
+  if (!response.ok) {
+    throw new Error(
+      responseData.message || 'Could not create backend user.',
+    );
+  }
+
+  // Return the successful backend response.
+  return responseData;
+};
+
 // async --> process that takes time to complete, so we don't want to block the rest of the app while waiting for it to finish. Instead, we "await" the result and continue when it's ready
 // await --> pauses the execution of the function until the asynchronous operation is complete. It allows us to write asynchronous code in a more synchronous style, making it easier to read and understand.
 
