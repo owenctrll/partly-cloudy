@@ -40,6 +40,14 @@
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- firebase dependencies -->
+		<dependency>
+        		<groupId>com.google.firebase</groupId>
+        		<artifactId>firebase-admin</artifactId>
+				<version>9.10.0</version>
+		</dependency>
+
 	</dependencies>
 
 	<build>

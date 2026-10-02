@@ -1,0 +1,155 @@
+// Context: This class is responsible for connecting to Firestore and performing operations on the database by using the Firestore User ID (UID) to identify the user document. It is marked as a Spring service so that other backend classes can use it.
+// Summary: This class connects to Firestore and provides methods to get and create user documents using the Firebase UID.
+// All code from ChatGPT
+
+package backend;
+
+// Firestore classes used to connect to and access Cloud Firestore.
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.FirestoreOptions;
+import com.google.cloud.firestore.QuerySnapshot;
+// Represents a document stored in Firestore.
+import com.google.cloud.firestore.DocumentSnapshot;
+
+// Allows us to work with asynchronous Firestore operations.
+import com.google.api.core.ApiFuture;
+
+// Used to store the user information we will send to Firestore.
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+// Marks this class as a Spring service so other backend classes can use it.
+import org.springframework.stereotype.Service;
+
+@Service
+public class FirestoreService {
+
+    // Firestore database connection used by this service.
+    private final Firestore firestore;
+
+    // Constructor runs when Spring creates the FirestoreService.
+    public FirestoreService() {
+
+        // Get the Firestore instance using the Firebase credentials
+        // already configured by FirebaseConfig.java.
+        this.firestore = FirestoreOptions.getDefaultInstance()
+                .getService();
+    }
+
+    // Gets a user document from Firestore using the Firebase UID.
+    public DocumentSnapshot getUser(String uid) throws Exception {
+
+        // Access the "users" collection and look for the document
+        // whose document ID matches the Firebase UID.
+        ApiFuture<DocumentSnapshot> future = firestore
+                .collection("users")
+                .document(uid)
+                .get();
+
+        // Wait for Firestore to return the document.
+        return future.get();
+    }
+
+    // Creates a basic user document in Firestore.
+    public void createUser(
+            String uid,
+            String email,
+            String displayName
+    ) throws Exception {
+
+        // Create a map containing the information we want
+        // to store in the user's Firestore document.
+        Map<String, Object> userData = new HashMap<>();
+
+        // Store the user's email.
+        userData.put("email", email);
+
+        // Store the user's display name.
+        userData.put("displayName", displayName);
+
+        // Store the user information in:
+        // users/{uid}
+        firestore.collection("users")
+                .document(uid)
+                .set(userData)
+                .get();
+    }
+
+    // Creates a new location for a specific user.
+    public String createLocation(
+            String uid,
+            String cityName,
+            String stateName,
+            double latitude,
+            double longitude
+    ) throws Exception {
+
+        // Create a new document reference.
+        // Firestore automatically generates a unique Location_ID.
+        var locationReference = firestore
+                .collection("users")
+                .document(uid)
+                .collection("locations")
+                .document();
+
+        // Get the automatically generated Location_ID.
+        String locationId = locationReference.getId();
+
+        // Create a map to hold the location data.
+        Map<String, Object> locationData = new HashMap<>();
+
+        // Store the city name.
+        locationData.put("cityName", cityName);
+
+        // Store the state name.
+        locationData.put("stateName", stateName);
+
+        // Store the latitude.
+        locationData.put("latitude", latitude);
+
+        // Store the longitude.
+        locationData.put("longitude", longitude);
+
+        // Save the location document.
+        locationReference.set(locationData).get();
+
+        // Return the generated Location_ID.
+        return locationId;
+    }
+
+    // Retrieves all locations belonging to a specific user.
+    public List<Map<String, Object>> getLocations(
+            String uid
+    ) throws Exception {
+
+        // Get all documents inside the user's locations collection.
+        ApiFuture<QuerySnapshot> future = firestore
+                .collection("users")
+                .document(uid)
+                .collection("locations")
+                .get();
+
+        // Wait for Firestore to return the results.
+        QuerySnapshot querySnapshot = future.get();
+
+        // Create a list to hold the locations.
+        List<Map<String, Object>> locations = new ArrayList<>();
+
+        // Go through each location document.
+        for (DocumentSnapshot document : querySnapshot.getDocuments()) {
+
+            // Copy the document's stored fields.
+            Map<String, Object> locationData =
+                    new HashMap<>(document.getData());
+
+            // Add the location to the list.
+            locations.add(locationData);
+        }
+
+        // Return all of the user's locations.
+        return locations;
+    }
+
+}

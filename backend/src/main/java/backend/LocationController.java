@@ -1,35 +1,159 @@
+// Context: This class is a Spring REST controller for location-related API requests and responses. It verifies Firebase authentication and uses Firestore for authenticated location data. It also keeps the team's test endpoint for returning sample location data.
+// Summary:It verifies Firebase authentication and uses Firestore for authenticated location data, and it also keeps the team's test endpoint for returning sample location data.
+// Contains code from ChatGPT
+
 package backend;
 
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseAuthException;
+import com.google.firebase.auth.FirebaseToken;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
-@RestController 
+import java.util.Map;
+
+@RestController
 @RequestMapping("/api/locations")
 public class LocationController {
-    @GetMapping("/test")
-    public Location getTestLocation(){
-        Location location = new Location(
-            "Stillwater, OK",
-            "test-place-Id",
-            36.1156,
-            -97.0584
 
+    // Gives this controller access to our Firestore operations.
+    private final FirestoreService firestoreService;
+
+    // Spring automatically provides the FirestoreService.
+    public LocationController(FirestoreService firestoreService) {
+        this.firestoreService = firestoreService;
+    }
+
+    // Test endpoint from the team's main branch.
+    // This returns a sample location without requiring authentication.
+    @GetMapping("/test")
+    public Location getTestLocation() {
+
+        Location location = new Location(
+                "Stillwater, OK",
+                "test-place-Id",
+                36.1156,
+                -97.0584
         );
+
         return location;
     }
 
+    // Creates a new location for the currently authenticated user.
     @PostMapping
-public Location addLocation(@RequestBody LocationRequest request) {
-    Location location = new Location(
-            request.getName(),
-            request.getPlaceId(),
-            request.getLatitude(),
-            request.getLongitude()
-    );
+    public Map<String, Object> createLocation(
 
-    return location;
-    }  
+            // Gets the Firebase ID token from the Authorization header.
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader,
+
+            // Gets the location information sent by the mobile app.
+            @RequestBody Map<String, Object> requestBody
+    ) {
+
+        // Make sure the Authorization header was provided.
+        if (authorizationHeader == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authorization header is required"
+            );
+        }
+
+        // Make sure the Authorization header starts with "Bearer ".
+        if (!authorizationHeader.regionMatches(
+                true, 0, "Bearer ", 0, 7)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authorization header must use Bearer token"
+            );
+        }
+
+        // Remove "Bearer " and keep only the Firebase ID token.
+        String idToken = authorizationHeader.substring(7).trim();
+
+        // Make sure a token was actually provided.
+        if (idToken.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Bearer token is missing"
+            );
+        }
+
+        try {
+
+            // Verify the Firebase ID token.
+            FirebaseToken decodedToken =
+                    FirebaseAuth.getInstance().verifyIdToken(idToken);
+
+            // Get the UID from the verified token.
+            String uid = decodedToken.getUid();
+
+            // Get the location information from the request body.
+            String cityName = (String) requestBody.get("cityName");
+            String stateName = (String) requestBody.get("stateName");
+            Object latitudeObject = requestBody.get("latitude");
+            Object longitudeObject = requestBody.get("longitude");
+
+            // Make sure all required location fields were provided.
+            if (cityName == null ||
+                    stateName == null ||
+                    latitudeObject == null ||
+                    longitudeObject == null) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "City, state, latitude, and longitude are required"
+                );
+            }
+
+            // Convert latitude and longitude to doubles.
+            double latitude = ((Number) latitudeObject).doubleValue();
+            double longitude = ((Number) longitudeObject).doubleValue();
+
+            // Save the location under the authenticated user's UID.
+            String locationId = firestoreService.createLocation(
+                    uid,
+                    cityName,
+                    stateName,
+                    latitude,
+                    longitude
+            );
+
+            // Return information about the newly created location.
+            return Map.of(
+                    "created", true,
+                    "locationId", locationId,
+                    "message", "Location created successfully"
+            );
+
+        } catch (FirebaseAuthException exception) {
+
+            // The Firebase token could not be verified.
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Firebase ID token is invalid or expired"
+            );
+
+        } catch (ResponseStatusException exception) {
+
+            // Pass our intentional HTTP errors back to the client.
+            throw exception;
+
+        } catch (Exception exception) {
+
+            // Handle unexpected Firestore/server errors.
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not create location"
+            );
+        }
+    }
 }
