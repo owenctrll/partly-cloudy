@@ -1,19 +1,30 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LocationCard } from '../components/LocationCard';
 import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
 import { colors, spacing, typography } from '../constants/theme';
 import { severityRank } from '../utils/severity';
 import { MOCK_ALERTS, MOCK_LOCATIONS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import type { SavedLocation } from '../types';
 
-// SPRINT 1 SCOPE: renders the approved dashboard layout against hardcoded
-// mock data. No live backend calls yet — see README note before wiring
-// this to the real Spring Boot API.
+// SPRINT 2: navigation wired via React Navigation (was a manual state swap
+// in App.tsx last sprint — that broke the Android hardware back button,
+// this doesn't).
+//
+// Still mock data for location/weather/alerts — see
+// src/mocks/dashboardMockData.ts. Swapping that for live NWS data is a
+// separate Sprint 2 task, not done here.
 //
 // STILL OPEN: 5+ saved locations — long scroll vs. collapsing no-alert
-// cities. Sorting below works either way, so this isn't blocking.
+// cities. Sorting below works either way.
+
+type DashboardNavProp = NativeStackNavigationProp<RootStackParamList, 'Dashboard'>;
 
 export function DashboardScreen() {
+  const navigation = useNavigation<DashboardNavProp>();
   const [locations] = useState(MOCK_LOCATIONS);
 
   const sortedLocations = useMemo(() => {
@@ -31,7 +42,8 @@ export function DashboardScreen() {
     return { location: topLocation, alert: MOCK_ALERTS[topLocation.id], count: withAlerts.length };
   }, [sortedLocations]);
 
-  
+  const openDetail = (location: SavedLocation) =>
+    navigation.navigate('LocationDetail', { location });
 
   const handleAddLocationPress = () => {
     Alert.alert(
@@ -47,11 +59,12 @@ export function DashboardScreen() {
         topAlert={topAlertEntry?.alert}
         topLocation={topAlertEntry?.location}
         alertCount={topAlertEntry?.count ?? 0}
+        onPress={openDetail}
       />
 
       <View style={styles.searchPlaceholder}>
         <Text onPress={handleAddLocationPress} style={styles.searchPlaceholderText}>
-          + Search a US city to add (Sprint 2)
+          + Search a US city to add (Sprint 3)
         </Text>
       </View>
 
@@ -69,9 +82,7 @@ export function DashboardScreen() {
             location={item}
             snapshot={MOCK_SNAPSHOTS[item.id]}
             activeAlert={MOCK_ALERTS[item.id]}
-            onPress={() =>
-              Alert.alert(item.city, 'Detail screen navigation comes in a later sprint.')
-            }
+            onPress={() => openDetail(item)}
           />
         )}
       />

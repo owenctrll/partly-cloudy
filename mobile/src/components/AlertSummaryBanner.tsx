@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, Alert } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, typography } from '../constants/theme';
 import { SavedLocation, WeatherAlert } from '../types';
 
@@ -7,9 +7,10 @@ interface Props {
   topAlert?: WeatherAlert;
   topLocation?: SavedLocation;
   alertCount: number;
+  onPress: (location: SavedLocation) => void;
 }
 
-export function AlertSummaryBanner({ topAlert, topLocation, alertCount }: Props) {
+export function AlertSummaryBanner({ topAlert, topLocation, alertCount, onPress }: Props) {
   if (!topAlert || !topLocation || alertCount === 0) return null;
 
   const severityColor = colors.severity[topAlert.severity];
@@ -20,9 +21,7 @@ export function AlertSummaryBanner({ topAlert, topLocation, alertCount }: Props)
 
   return (
     <Pressable
-      onPress={() =>
-        Alert.alert(topLocation.city, 'Detail screen navigation comes in a later sprint.')
-      }
+      onPress={() => onPress(topLocation)}
       style={styles.banner}
       accessibilityRole="alert"
       accessibilityLabel={`${topAlert.headline}, ${topLocation.city}, ${topLocation.state}. ${countLabel}.`}

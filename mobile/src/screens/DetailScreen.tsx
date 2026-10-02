@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, radius, spacing, typography } from '../constants/theme';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import { MOCK_ALERTS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
 import {
-    MOCK_DETAIL_ALERT,
     MOCK_CONDITION_STATS,
     MOCK_HOURLY_FORECAST,
     MOCK_DAILY_FORECAST,
     MOCK_ALERT_HISTORY,
 } from '../mocks/locationDetailMockData';
 
-// SPRINT 1: standalone layout exploration, hardcoded to the Norman, OK
-// mock scenario. Not yet wired to navigation or a real locationId — see
-// README/handoff notes. Icons deferred (no react-native-svg yet); weather
+// SPRINT 2: reached from the dashboard via React Navigation. City, current
+// temp/forecast and the active alert come from the tapped location (same
+// mock data the dashboard uses). Stats, hourly/daily forecast and alert
+// history are still the Stillwater, OK mock scenario for every location until
+// live NWS data is wired. Icons deferred (no react-native-svg yet); weather
 // conditions shown as plain text labels for now.
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -21,43 +25,47 @@ const CONDITION_LABELS: Record<string, string> = {
     storm: 'Storm',
 };
 
-export function DetailScreen() {
+type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
+
+const formatTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+export function DetailScreen({ navigation, route }: Props) {
+    const { location } = route.params;
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
 
-    const handleBackPress = () => {
-        Alert.alert('Not wired yet', 'Navigation back to the dashboard comes with React Navigation in a later sprint.');
-    };
-
-    const alert = MOCK_DETAIL_ALERT;
-    const alertColor = colors.severity[alert.severity];
+    const alert = MOCK_ALERTS[location.id];
+    const snapshot = MOCK_SNAPSHOTS[location.id];
 
     return (
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
-                <Pressable onPress={handleBackPress} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
+                <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
                     <Text style={styles.backButtonText}>{'<'}</Text>
                 </Pressable>
             </View>
 
             <View style={styles.titleBlock}>
-                <Text style={styles.cityTitle}>Norman, OK</Text>
+                <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
                 <Text style={styles.mutedCaption}>Updated 2 minutes ago</Text>
             </View>
 
-            <View style={[styles.alertCard, { borderTopColor: alertColor }]}>
-                <View style={styles.alertEyebrowRow}>
-                    <View style={[styles.dot, { backgroundColor: alertColor }]} />
-                    <Text style={styles.eyebrow}>ACTIVE ALERT · {alert.severity.toUpperCase()}</Text>
+            {alert && (
+                <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
+                    <View style={styles.alertEyebrowRow}>
+                        <View style={[styles.dot, { backgroundColor: colors.severity[alert.severity] }]} />
+                        <Text style={styles.eyebrow}>ACTIVE ALERT · {alert.severity.toUpperCase()}</Text>
+                    </View>
+                    <Text style={styles.alertHeadline}>{alert.headline}</Text>
+                    <Text style={styles.alertDescription}>{alert.description}</Text>
+                    <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
                 </View>
-                <Text style={styles.alertHeadline}>{alert.headline}</Text>
-                <Text style={styles.alertDescription}>{alert.description}</Text>
-                <Text style={styles.mutedCaption}>Expires 4:15 PM</Text>
-            </View>
+            )}
 
             <View style={styles.heroCard}>
                 <View style={styles.heroTopRow}>
-                    <Text style={styles.tempText}>78°</Text>
-                    <Text style={styles.heroForecastText}>Scattered thunderstorms</Text>
+                    <Text style={styles.tempText}>{snapshot ? `${snapshot.temperatureF}°` : '--'}</Text>
+                    <Text style={styles.heroForecastText}>{snapshot?.shortForecast ?? 'No data'}</Text>
                 </View>
                 <View style={styles.statsGrid}>
                     {MOCK_CONDITION_STATS.map(stat => (
