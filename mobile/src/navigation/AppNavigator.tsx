@@ -1,0 +1,32 @@
+import React from 'react';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { DashboardScreen } from '../screens/DashboardScreen';
+import { DetailScreen } from '../screens/DetailScreen';
+import { colors } from '../constants/theme';
+import { SavedLocation } from '../types';
+
+export type RootStackParamList = {
+    Dashboard: undefined;
+    LocationDetail: { location: SavedLocation };
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+export function AppNavigator() {
+    return (
+        <NavigationContainer>
+            {/* Both screens draw their own title + back button (approved
+                designs), so the native header is hidden. */}
+            <Stack.Navigator
+                screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: colors.background },
+                }}
+            >
+                <Stack.Screen name="Dashboard" component={DashboardScreen} />
+                <Stack.Screen name="LocationDetail" component={DetailScreen} />
+            </Stack.Navigator>
+        </NavigationContainer>
+    );
+}

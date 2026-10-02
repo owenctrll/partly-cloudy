@@ -6,7 +6,11 @@
  */
 
 import React, {useEffect, useState} from 'react';
-import {SafeAreaView, StatusBar, Text, Button} from 'react-native';
+import {StatusBar} from 'react-native';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 
 // Firebase Authentication functions.
 import {
@@ -17,12 +21,14 @@ import {
 // Login screen shown when the user is signed out.
 import TempLoginScreen from './src/screens/TempLoginScreen';
 
-import { DashboardScreen } from './src/screens/DashboardScreen';
-
 import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 
+// Normal application navigation.
+import {AppNavigator} from './src/navigation/AppNavigator';
+import {colors} from './src/constants/theme';
+
 // Set to true while testing Firebase/backend functionality.
-// Set to false to use the normal dashboard.
+// Set to false to use the normal application navigation.
 const SHOW_DEVELOPER_TESTS = true;
 
 function App() {
@@ -33,9 +39,6 @@ function App() {
   // Tracks whether Firebase is still checking
   // the authentication state.
   const [loading, setLoading] = useState(true);
-
-  // Stores a temporary message for our ID-token test.
-  const [tokenMessage, setTokenMessage] = useState('');
 
   useEffect(() => {
     // Get the Firebase Authentication instance.
@@ -57,30 +60,39 @@ function App() {
   // Display this while Firebase checks the login state.
   if (loading) {
     return (
-      <SafeAreaView style={{flex: 1, justifyContent: 'center'}}>
-        <Text style={{textAlign: 'center'}}>
-          Checking authentication...
-        </Text>
-      </SafeAreaView>
+      <SafeAreaProvider>
+        <SafeAreaView
+          style={{
+            flex: 1,
+            backgroundColor: colors.background,
+            justifyContent: 'center',
+          }}
+        />
+      </SafeAreaProvider>
     );
   }
 
   return (
-    <SafeAreaView style={{flex: 1}}>
+    <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
 
-      {/* Show the login screen when nobody is signed in. */}
-      {!user && <TempLoginScreen />}
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+        }}>
+        {/* Show the login screen when nobody is signed in. */}
+        {!user && <TempLoginScreen />}
 
-      {/* Show the developer testing screen when testing is enabled. */}
-      {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
+        {/* Show the developer testing screen when testing is enabled. */}
+        {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
 
-      {/* Show the normal dashboard when developer testing is disabled. */}
-      {user && !SHOW_DEVELOPER_TESTS && <DashboardScreen />}
-
-    </SafeAreaView>
+        {/* Show the normal application navigation when developer
+            testing is disabled. */}
+        {user && !SHOW_DEVELOPER_TESTS && <AppNavigator />}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
 export default App;
-

@@ -6,7 +6,7 @@ import {
     AlertHistoryEntry,
 } from '../types';
 
-// MOCK DATA — Sprint 1 only, matches the Norman, OK scenario already used
+// MOCK DATA — Sprint 1 only, matches the Stillwater, OK scenario already used
 // in dashboardMockData.ts. Delete/replace once real NWS calls are wired.
 
 export const MOCK_DETAIL_ALERT: WeatherAlert = {
