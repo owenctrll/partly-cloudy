@@ -1,6 +1,6 @@
-// Context: This class is a Spring REST controller that provides an API endpoint for creating a new location document in Firestore for the currently authenticated Firebase user. It verifies the Firebase ID token sent in the Authorization header and uses the Firebase UID to associate the new location with the user.
-// Summary: This class defines a REST API endpoint that creates a new location document in Firestore for the authenticated Firebase user by verifying the ID token and using the UID to save the location data.
-// All code from ChatGPT
+// Context: This class is a Spring REST controller for location-related API requests and responses. It verifies Firebase authentication and uses Firestore for authenticated location data. It also keeps the team's test endpoint for returning sample location data.
+// Summary:It verifies Firebase authentication and uses Firestore for authenticated location data, and it also keeps the team's test endpoint for returning sample location data.
+// Contains code from ChatGPT
 
 package backend;
 
@@ -9,6 +9,8 @@ import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -18,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
 
 @RestController
+@RequestMapping("/api/locations")
 public class LocationController {
 
     // Gives this controller access to our Firestore operations.
@@ -28,8 +31,23 @@ public class LocationController {
         this.firestoreService = firestoreService;
     }
 
+    // Test endpoint from the team's main branch.
+    // This returns a sample location without requiring authentication.
+    @GetMapping("/test")
+    public Location getTestLocation() {
+
+        Location location = new Location(
+                "Stillwater, OK",
+                "test-place-Id",
+                36.1156,
+                -97.0584
+        );
+
+        return location;
+    }
+
     // Creates a new location for the currently authenticated user.
-    @PostMapping("/api/locations")
+    @PostMapping
     public Map<String, Object> createLocation(
 
             // Gets the Firebase ID token from the Authorization header.
@@ -78,16 +96,10 @@ public class LocationController {
             // Get the UID from the verified token.
             String uid = decodedToken.getUid();
 
-            // Get the city from the request body.
+            // Get the location information from the request body.
             String cityName = (String) requestBody.get("cityName");
-
-            // Get the state from the request body.
             String stateName = (String) requestBody.get("stateName");
-
-            // Get the latitude from the request body.
             Object latitudeObject = requestBody.get("latitude");
-
-            // Get the longitude from the request body.
             Object longitudeObject = requestBody.get("longitude");
 
             // Make sure all required location fields were provided.
@@ -102,10 +114,8 @@ public class LocationController {
                 );
             }
 
-            // Convert latitude to a double.
+            // Convert latitude and longitude to doubles.
             double latitude = ((Number) latitudeObject).doubleValue();
-
-            // Convert longitude to a double.
             double longitude = ((Number) longitudeObject).doubleValue();
 
             // Save the location under the authenticated user's UID.

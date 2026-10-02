@@ -24,7 +24,14 @@ export function DashboardScreen() {
     });
   }, [locations]);
 
-  const activeAlertCount = Object.keys(MOCK_ALERTS).length;
+  const topAlertEntry = useMemo(() => {
+    const withAlerts = sortedLocations.filter(loc => MOCK_ALERTS[loc.id]);
+    if (withAlerts.length === 0) return null;
+    const topLocation = withAlerts[0]; // sortedLocations is already severity-sorted
+    return { location: topLocation, alert: MOCK_ALERTS[topLocation.id], count: withAlerts.length };
+  }, [sortedLocations]);
+
+  
 
   const handleAddLocationPress = () => {
     Alert.alert(
@@ -36,7 +43,11 @@ export function DashboardScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Your Locations</Text>
-      <AlertSummaryBanner alertCount={activeAlertCount} />
+      <AlertSummaryBanner
+        topAlert={topAlertEntry?.alert}
+        topLocation={topAlertEntry?.location}
+        alertCount={topAlertEntry?.count ?? 0}
+      />
 
       <View style={styles.searchPlaceholder}>
         <Text onPress={handleAddLocationPress} style={styles.searchPlaceholderText}>
