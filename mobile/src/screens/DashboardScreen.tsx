@@ -80,7 +80,7 @@ export function DashboardScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Switch to ${scheme === 'dark' ? 'light' : 'dark'} mode`}
         >
-          <Text style={styles.themeToggleText}>{scheme === 'dark' ? '☀\uFE0E Light' : '☾ Dark'}</Text>
+          <Text style={styles.themeToggleText}>{scheme === 'dark' ? '☾ Dark' : '☀\uFE0E Light'}</Text>
         </Pressable>
       </View>
       <AlertSummaryBanner
