@@ -6,7 +6,8 @@ package backend;
  */
 public class LocationRequest {
 
-    private String name;
+    private String cityName;
+    private String stateName;
     private String placeId;
     private double latitude;
     private double longitude;
@@ -14,8 +15,11 @@ public class LocationRequest {
     public LocationRequest() {
     }
 
-    public String getName() {
-        return name;
+    public String getCityName() {
+        return cityName;
+    }
+    public String getStateName() {
+        return stateName;
     }
 
     public String getPlaceId() {
@@ -30,9 +34,14 @@ public class LocationRequest {
         return longitude;
     }
 
-    public void setName(String name) {
-        this.name = name;
+    public void setCityName(String cityName) {
+        this.cityName = cityName;
     }
+
+    public void setStateName(String stateName) {
+        this.stateName = stateName;
+    }
+
 
     public void setPlaceId(String placeId) {
         this.placeId = placeId;

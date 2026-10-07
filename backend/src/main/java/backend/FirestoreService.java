@@ -1,5 +1,6 @@
 // Context: This class is responsible for connecting to Firestore and performing operations on the database by using the Firestore User ID (UID) to identify the user document. It is marked as a Spring service so that other backend classes can use it.
-// Summary: This class connects to Firestore and provides methods to get and create user documents using the Firebase UID.
+// Summary: This class connects to Firestore and provides methods for creating
+// and retrieving user and saved location data using the Firebase UID.
 // All code from ChatGPT
 
 package backend;
@@ -80,6 +81,7 @@ public class FirestoreService {
     // Creates a new location for a specific user.
     public String createLocation(
             String uid,
+            String placeId,
             String cityName,
             String stateName,
             double latitude,
@@ -100,6 +102,8 @@ public class FirestoreService {
         // Create a map to hold the location data.
         Map<String, Object> locationData = new HashMap<>();
 
+        // Store the Google Place ID
+        locationData.put("placeId", placeId);
         // Store the city name.
         locationData.put("cityName", cityName);
 
@@ -120,9 +124,9 @@ public class FirestoreService {
     }
 
     // Retrieves all locations belonging to a specific user.
-    public List<Map<String, Object>> getLocations(
-            String uid
-    ) throws Exception {
+public List<Map<String, Object>> getLocations(
+                String uid
+) throws Exception {
 
         // Get all documents inside the user's locations collection.
         ApiFuture<QuerySnapshot> future = firestore
@@ -140,16 +144,19 @@ public class FirestoreService {
         // Go through each location document.
         for (DocumentSnapshot document : querySnapshot.getDocuments()) {
 
-            // Copy the document's stored fields.
-            Map<String, Object> locationData =
-                    new HashMap<>(document.getData());
+                // Copy the document's stored fields.
+                Map<String, Object> locationData =
+                        new HashMap<>(document.getData());
 
-            // Add the location to the list.
-            locations.add(locationData);
+                // Add the Firestore document ID.
+                locationData.put("id", document.getId());
+
+                // Add the location to the list.
+                locations.add(locationData);
         }
 
-        // Return all of the user's locations.
-        return locations;
-    }
+// Return all of the user's locations.
+return locations;
+        }
 
 }

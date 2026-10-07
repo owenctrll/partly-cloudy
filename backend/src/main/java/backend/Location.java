@@ -11,23 +11,26 @@ and stores the location information received from Google Places that can be used
 
 public class Location {
     private String id; 
-    private String name;
+    private String cityName;
+    private String stateName;
     private String placeId;
     private double latitude;
     private double longitude;
 
 // Constructor for creating a new location 
-public Location (String name, String placeId, double latitude, double longitude) {
-    this.name = validateName(name);
+public Location (String cityName, String stateName, String placeId, double latitude, double longitude) {
+    this.cityName = validateName(cityName);
+    this.stateName = validateName(stateName);
     this.placeId = placeId;
     this.latitude = latitude;
     this.longitude = longitude;
 }
 
 // Constructor for reconstructing a location from Firebase
-public Location(String id, String name, String placeId, double latitude, double longitude){
+public Location(String id, String cityName,String stateName, String placeId, double latitude, double longitude){
     this.id = id;
-    this.name = validateName(name);
+    this.cityName = validateName(cityName);
+    this.stateName = validateName(stateName);
     this.placeId = placeId;
     this.latitude = latitude;
     this.longitude = longitude;
@@ -39,8 +42,11 @@ public String getId(){
     return id;
 }
 
-public String getName(){
-    return name;
+public String getCityName(){
+    return cityName;
+}
+public String getStateName(){
+    return stateName;
 }
 
 public String getPlaceId(){
@@ -56,8 +62,12 @@ public double getLongitude(){
 }
 
 // setters
-public void setName(String name){
-    this.name = validateName(name);
+public void setCityName(String cityName) {
+    this.cityName = validateName(cityName);
+}
+
+public void setStateName(String stateName) {
+    this.stateName = validateName(stateName);
 }
 
 public void setPlaceId(String placeId){
@@ -101,7 +111,8 @@ public int hashCode() {
 public String toString() {
     return "Location{" +
             "id=" + id +
-            ", name='" + name + '\'' +
+            ", cityName='" + cityName + '\'' +
+            ", stateName='" + stateName + '\'' +
             ", placeId='" + placeId + '\'' +
             ", latitude=" + latitude +
             ", longitude=" + longitude +
