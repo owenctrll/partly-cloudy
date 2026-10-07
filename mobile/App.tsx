@@ -19,19 +19,21 @@ import {
 } from '@react-native-firebase/auth';
 
 // Login screen shown when the user is signed out.
-import TempLoginScreen from './src/screens/TempLoginScreen';
+import {LoginScreen} from './src/screens/LoginScreen';
 
 import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 
 // Normal application navigation.
 import {AppNavigator} from './src/navigation/AppNavigator';
-import {colors} from './src/constants/theme';
+import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
 
 // Set to true while testing Firebase/backend functionality.
 // Set to false to use the normal application navigation.
-const SHOW_DEVELOPER_TESTS = true;
+const SHOW_DEVELOPER_TESTS = false;
 
-function App() {
+function AppContent() {
+  const {colors, scheme} = useTheme();
+
   // Stores the current Firebase user.
   // null means there is no signed-in user.
   const [user, setUser] = useState<any>(null);
@@ -60,21 +62,19 @@ function App() {
   // Display this while Firebase checks the login state.
   if (loading) {
     return (
-      <SafeAreaProvider>
-        <SafeAreaView
-          style={{
-            flex: 1,
-            backgroundColor: colors.background,
-            justifyContent: 'center',
-          }}
-        />
-      </SafeAreaProvider>
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: 'center',
+        }}
+      />
     );
   }
 
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="light-content" />
+    <>
+      <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
 
       <SafeAreaView
         style={{
@@ -82,7 +82,7 @@ function App() {
           backgroundColor: colors.background,
         }}>
         {/* Show the login screen when nobody is signed in. */}
-        {!user && <TempLoginScreen />}
+        {!user && <LoginScreen />}
 
         {/* Show the developer testing screen when testing is enabled. */}
         {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
@@ -91,6 +91,16 @@ function App() {
             testing is disabled. */}
         {user && !SHOW_DEVELOPER_TESTS && <AppNavigator />}
       </SafeAreaView>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

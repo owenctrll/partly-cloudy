@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DetailScreen } from '../screens/DetailScreen';
-import { colors } from '../constants/theme';
+import { useTheme } from '../theme/ThemeContext';
 import { SavedLocation } from '../types';
 
 export type RootStackParamList = {
@@ -14,6 +14,7 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
+    const { colors } = useTheme();
     return (
         <NavigationContainer>
             {/* Both screens draw their own title + back button (approved

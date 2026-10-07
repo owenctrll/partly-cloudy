@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { colors, radius, spacing, typography } from '../constants/theme';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { MOCK_ALERTS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
 import {
@@ -31,6 +32,8 @@ const formatTime = (iso: string) =>
     new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function DetailScreen({ navigation, route }: Props) {
+    const { colors } = useTheme();
+    const styles = useThemedStyles(makeStyles);
     const { location } = route.params;
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
 
@@ -148,7 +151,7 @@ export function DetailScreen({ navigation, route }: Props) {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
     headerRow: { flexDirection: 'row' },

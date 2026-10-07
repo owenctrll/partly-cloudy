@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../constants/theme';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert } from '../types';
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
 }
 
 export function AlertSummaryBanner({ topAlert, topLocation, alertCount, onPress }: Props) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   if (!topAlert || !topLocation || alertCount === 0) return null;
 
   const severityColor = colors.severity[topAlert.severity];
@@ -37,7 +40,7 @@ export function AlertSummaryBanner({ topAlert, topLocation, alertCount, onPress 
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

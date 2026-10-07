@@ -1,9 +1,10 @@
-export const colors = {
+export const darkColors = {
   background: '#1B1815',
   surface: '#25211B',
   surfaceAlt: '#302A22',
   accent: '#7FA9C7',
   accentSoft: '#26333E',
+  onAccent: '#1B1815',
   text: '#F4EEE2',
   textMuted: '#A79A87',
   border: '#3B342A',
@@ -12,6 +13,28 @@ export const colors = {
     severe: '#F5895A',
     moderate: '#E3B94F',
     minor: '#6FBB8E',
+  },
+};
+
+export type ThemeColors = typeof darkColors;
+
+// Warm-paper counterpart to the dark palette. Severity hues are darkened so
+// they still read as text (e.g. LocationCard alert pill) on light surfaces.
+export const lightColors: ThemeColors = {
+  background: '#F6F1E8',
+  surface: '#FFFCF6',
+  surfaceAlt: '#EDE5D7',
+  accent: '#3F6F92',
+  accentSoft: '#DCE7EF',
+  onAccent: '#FFFFFF',
+  text: '#2A241D',
+  textMuted: '#6E6253',
+  border: '#DCD1BF',
+  severity: {
+    extreme: '#C8243F',
+    severe: '#B9531C',
+    moderate: '#8F7110',
+    minor: '#2E7F4F',
   },
 };
 
