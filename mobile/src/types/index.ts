@@ -37,3 +37,32 @@ export interface WeatherAlert {
   effective: string;
   expires: string;
 }
+
+export type WeatherCondition = 'sun' | 'cloud' | 'rain' | 'storm';
+
+export interface HourlyForecast {
+  label: string; // e.g. 'Now', '3PM'
+  temperatureF: number;
+  precipitationChance: number;
+  condition: WeatherCondition;
+}
+
+export interface DailyForecast {
+  label: string; // e.g. 'Today', 'Tue'
+  highF: number;
+  lowF: number;
+  precipitationChance: number;
+  condition: WeatherCondition;
+}
+
+export interface ConditionStat {
+  label: string; // e.g. 'Humidity', 'UV index'
+  value: string; // pre-formatted display string, e.g. '64%'
+}
+
+export interface AlertHistoryEntry {
+  id: string;
+  headline: string;
+  severity: AlertSeverity;
+  dateRangeLabel: string; // pre-formatted, e.g. 'Expired Sep 15 — 6:40 PM'
+}

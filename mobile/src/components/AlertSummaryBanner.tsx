@@ -1,31 +1,60 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../constants/theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SavedLocation, WeatherAlert } from '../types';
 
 interface Props {
+  topAlert?: WeatherAlert;
+  topLocation?: SavedLocation;
   alertCount: number;
+  onPress: (location: SavedLocation) => void;
 }
 
-export function AlertSummaryBanner({ alertCount }: Props) {
-  if (alertCount === 0) return null;
+export function AlertSummaryBanner({ topAlert, topLocation, alertCount, onPress }: Props) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  if (!topAlert || !topLocation || alertCount === 0) return null;
+
+  const severityColor = colors.severity[topAlert.severity];
+  const countLabel =
+    alertCount > 1
+      ? `+${alertCount - 1} more location${alertCount > 2 ? 's' : ''}`
+      : '1 location affected';
 
   return (
-    <View style={styles.banner} accessibilityRole="alert">
-      <Text style={styles.text}>
-        {alertCount} {alertCount === 1 ? 'location has' : 'locations have'} active
-        alerts
-      </Text>
-    </View>
+    <Pressable
+      onPress={() => onPress(topLocation)}
+      style={styles.banner}
+      accessibilityRole="alert"
+      accessibilityLabel={`${topAlert.headline}, ${topLocation.city}, ${topLocation.state}. ${countLabel}.`}
+    >
+      <View style={[styles.dot, { backgroundColor: severityColor }]} />
+      <View style={styles.textGroup}>
+        <Text style={styles.headline}>{topAlert.headline}</Text>
+        <Text style={styles.subtext}>
+          {topLocation.city}, {topLocation.state} · {countLabel}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   banner: {
-    backgroundColor: colors.severity.extreme,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceAlt,
     borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
   },
-  text: { ...typography.body, color: '#FCEBEB', fontWeight: '600' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  textGroup: { flex: 1 },
+  headline: { ...typography.body, color: colors.text, fontWeight: '700' },
+  subtext: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
 });

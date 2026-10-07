@@ -1,53 +1,107 @@
 /**
  * Partly Cloudy — mobile app entry point.
- * @format
+ *
+ * This file decides which screen the user should see based on
+ * whether Firebase Authentication says they are signed in.
  */
 
-/** Backend connectivity smoke test (prior version, kept for reference —
- * this confirmed the RN app could reach the Spring Boot backend on the
- * Android emulator's host alias. Worth re-running after any backend or
- * emulator networking change.
 import React, {useEffect, useState} from 'react';
-import {SafeAreaView, Text, StyleSheet} from 'react-native';
+import {StatusBar} from 'react-native';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+} from 'react-native-safe-area-context';
 
-function App() {
-  const [message, setMessage] = useState('Connecting to backend...');
+// Firebase Authentication functions.
+import {
+  getAuth,
+  onAuthStateChanged,
+} from '@react-native-firebase/auth';
+
+// Login screen shown when the user is signed out.
+import {LoginScreen} from './src/screens/LoginScreen';
+
+import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
+
+// Normal application navigation.
+import {AppNavigator} from './src/navigation/AppNavigator';
+import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
+
+// Set to true while testing Firebase/backend functionality.
+// Set to false to use the normal application navigation.
+const SHOW_DEVELOPER_TESTS = false;
+
+function AppContent() {
+  const {colors, scheme} = useTheme();
+
+  // Stores the current Firebase user.
+  // null means there is no signed-in user.
+  const [user, setUser] = useState<any>(null);
+
+  // Tracks whether Firebase is still checking
+  // the authentication state.
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch('http://10.0.2.2:8080/api/test')
-      .then(response => response.text())
-      .then(data => {
-        setMessage(data);
-      })
-      .catch(error => {
-        console.error(error);
-        setMessage('Could not connect to backend');
-      });
+    // Get the Firebase Authentication instance.
+    const auth = getAuth();
+
+    // Listen for Firebase authentication changes.
+    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+      // Store the current Firebase user.
+      setUser(currentUser);
+
+      // Firebase has finished checking the user.
+      setLoading(false);
+    });
+
+    // Stop listening when this component is removed.
+    return unsubscribe;
   }, []);
 
+  // Display this while Firebase checks the login state.
+  if (loading) {
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+          justifyContent: 'center',
+        }}
+      />
+    );
+  }
+
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Partly Cloudy</Text>
-      <Text style={styles.message}>{message}</Text>
-    </SafeAreaView>
+    <>
+      <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
+
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.background,
+        }}>
+        {/* Show the login screen when nobody is signed in. */}
+        {!user && <LoginScreen />}
+
+        {/* Show the developer testing screen when testing is enabled. */}
+        {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
+
+        {/* Show the normal application navigation when developer
+            testing is disabled. */}
+        {user && !SHOW_DEVELOPER_TESTS && <AppNavigator />}
+      </SafeAreaView>
+    </>
   );
 }
-*/
 
-import React from 'react';
-import { SafeAreaView, StatusBar } from 'react-native';
-import { DashboardScreen } from './src/screens/DashboardScreen';
-import { colors } from './src/constants/theme';
-
-// SPRINT 1: mounts only the dashboard, running against mock data
-// (src/mocks/dashboardMockData.ts). No backend calls yet — see
-// src/screens/DashboardScreen.tsx for what's deferred and why.
 function App() {
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
-      <DashboardScreen />
-    </SafeAreaView>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AppContent />
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
 
