@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LocationCard } from '../components/LocationCard';
 import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
+import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
@@ -29,6 +30,7 @@ export function DashboardScreen() {
   const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<DashboardNavProp>();
   const [locations] = useState(MOCK_LOCATIONS);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const sortedLocations = useMemo(() => {
     return [...locations].sort((a, b) => {
@@ -57,7 +59,20 @@ export function DashboardScreen() {
 
   return (
     <View style={styles.container}>
+      <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
+
       <View style={styles.headerRow}>
+        <Pressable
+          onPress={() => setMenuOpen(true)}
+          style={({ pressed }) => [styles.menuButton, pressed && styles.themeTogglePressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Open menu"
+          hitSlop={8}
+        >
+          <View style={styles.menuBar} />
+          <View style={styles.menuBar} />
+          <View style={styles.menuBar} />
+        </Pressable>
         <Text style={styles.title}>Your Locations</Text>
         <Pressable
           onPress={toggleScheme}
@@ -111,7 +126,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.sm,
   },
-  title: { ...typography.h1, color: colors.text },
+  menuButton: { width: 28, gap: 5, paddingVertical: spacing.xs, marginRight: spacing.sm },
+  menuBar: { height: 2, borderRadius: 1, backgroundColor: colors.text },
+  title: { ...typography.h1, color: colors.text, flex: 1 },
   themeToggle: {
     backgroundColor: colors.surface,
     borderWidth: 1,
