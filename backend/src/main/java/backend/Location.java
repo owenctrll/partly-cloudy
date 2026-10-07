@@ -1,21 +1,16 @@
 package backend;
 
 import java.util.Objects;
-import java.util.UUID;
 
 /*
 Represents a location class to be saved by a user
 and stores the location information received from Google Places that can be used to make weather requests to the NWS API.
 */
 
-/*
-to do:
-implement the validateName() method and the setters,  location equality based off id, and toString to print location 
-information as human readable string.
-*/
+
 
 public class Location {
-    private final UUID id; 
+    private String id; 
     private String name;
     private String placeId;
     private double latitude;
@@ -23,7 +18,6 @@ public class Location {
 
 // Constructor for creating a new location 
 public Location (String name, String placeId, double latitude, double longitude) {
-    this.id = UUID.randomUUID();
     this.name = validateName(name);
     this.placeId = placeId;
     this.latitude = latitude;
@@ -31,9 +25,9 @@ public Location (String name, String placeId, double latitude, double longitude)
 }
 
 // Constructor for reconstructing a location from Firebase
-public Location(UUID id, String name, String placeId, double latitude, double longitude){
+public Location(String id, String name, String placeId, double latitude, double longitude){
     this.id = id;
-    this.name = name;
+    this.name = validateName(name);
     this.placeId = placeId;
     this.latitude = latitude;
     this.longitude = longitude;
@@ -41,7 +35,7 @@ public Location(UUID id, String name, String placeId, double latitude, double lo
 
 
 // Getters
-public UUID getId(){
+public String getId(){
     return id;
 }
 
@@ -88,17 +82,17 @@ private String validateName(String name){
 }
 
 // equality should be based off id, not anything else.
-@Override 
-public boolean equals(Object o){
-    if(this == o) return true;
-    if(!(o instanceof Location)) return false;
+@Override
+public boolean equals(Object o) {
+    if (this == o) return true;
+    if (!(o instanceof Location)) return false;
 
     Location location = (Location) o;
-    return id.equals(location.id);
-}
 
+    return id != null && id.equals(location.id);
+}
 // the hash function should also be based off id, just like equality
-@Override 
+@Override
 public int hashCode() {
     return Objects.hash(id);
 }
