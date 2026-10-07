@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, typography } from '../constants/theme';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert, WeatherSnapshot } from '../types';
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
 }
 
 export function LocationCard({ location, snapshot, activeAlert, onPress }: Props) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -56,7 +59,7 @@ export function LocationCard({ location, snapshot, activeAlert, onPress }: Props
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
