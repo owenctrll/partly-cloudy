@@ -9,10 +9,9 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 
-import org.apache.hc.client5.http.ssl.HttpsSupport;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -63,43 +62,8 @@ public class LocationController {
             @RequestBody Map<String, Object> requestBody
     ) {
 
-        // Make sure the Authorization header was provided.
-        if (authorizationHeader == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header is required"
-            );
-        }
-
-        // Make sure the Authorization header starts with "Bearer ".
-        if (!authorizationHeader.regionMatches(
-                true, 0, "Bearer ", 0, 7)) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header must use Bearer token"
-            );
-        }
-
-        // Remove "Bearer " and keep only the Firebase ID token.
-        String idToken = authorizationHeader.substring(7).trim();
-
-        // Make sure a token was actually provided.
-        if (idToken.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Bearer token is missing"
-            );
-        }
-
-        try {
-
-            // Verify the Firebase ID token.
-            FirebaseToken decodedToken =
-                    FirebaseAuth.getInstance().verifyIdToken(idToken);
-
-            // Get the UID from the verified token.
-            String uid = decodedToken.getUid();
+        String uid = verifyToken(authorizationHeader);
+        try{
 
             // Get the location information from the request body.
             String placeId = (String) requestBody.get("placeId");
@@ -142,15 +106,7 @@ public class LocationController {
                     "message", "Location created successfully"
             );
 
-        } catch (FirebaseAuthException exception) {
-
-            // The Firebase token could not be verified.
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Firebase ID token is invalid or expired"
-            );
-
-        } catch (ResponseStatusException exception) {
+        }catch (ResponseStatusException exception) {
 
             // Pass our intentional HTTP errors back to the client.
             throw exception;
@@ -165,65 +121,75 @@ public class LocationController {
         }
     }
 
-    // GET
+    // GET all locations for the requesting user
     @GetMapping 
     public List<Map<String, Object>> getLocations(
         @RequestHeader(value="Authorization", required=false)
         String authorizationHeader
     ){
-        // make sure authorization header is provided
-        if (authorizationHeader == null) {
+        String uid = verifyToken(authorizationHeader);
+        try {
+            return firestoreService.getLocations(uid);
+        } catch(Exception exception){
             throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header is required"
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not retrieve the saved locations"
+            );
+    }
+    }
+    
+    @GetMapping("/{locationId}")
+    public Map<String, Object> getLocation(
+        @RequestHeader(value = "Authorization", required = false)
+        String authorizationHeader,
+        @PathVariable  String locationId
+    ){
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+            return firestoreService.getLocation(uid,locationId);
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not retrieve the saved location"
             );
         }
-       // make sure  Authorization header starts with Bearer
-      if (!authorizationHeader.regionMatches(
-                true, 0, "Bearer ", 0, 7)) {
+    }
 
+    private String verifyToken(String authorizationHeader){
+        if(authorizationHeader == null){
             throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header must use Bearer token"
+                HttpStatus.UNAUTHORIZED,
+                "Authorization header is required"
             );
         }
-        // trim the "Bearer" and keep only the token
-       String idToken = authorizationHeader.substring(7).trim();
-       
-       // check if token is missing
-       if(idToken.isEmpty()) {
-        throw new ResponseStatusException(
-            HttpStatus.UNAUTHORIZED,
-            "Bearer token is missing"
-        );
-       }
+        if(!authorizationHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Authorization header must use Bearer token"
+            );
+        }
 
-       // decode the valid token and store it
-    try {
-        FirebaseToken decodedToken =
+        String idToken = authorizationHeader.substring(7).trim();
+
+        if(idToken.isEmpty()){
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Token must not be missing"
+            );
+        }
+        try {
+            FirebaseToken decodedToken =
                 FirebaseAuth.getInstance().verifyIdToken(idToken);
-
-        String uid = decodedToken.getUid();
-
-        // access location data through FirestoreService methods and store the result in a list of maps
-        List<Map<String, Object>> locations = 
-            firestoreService.getLocations(uid);
-        
-        return locations;
-    }
-
-    catch(FirebaseAuthException exception) {
-        throw new ResponseStatusException(
-            HttpStatus.UNAUTHORIZED,
-            "Firebase ID token is invalid or expired"
-        );
-    }
-
-    catch(Exception exception) {
-        throw new ResponseStatusException(
-            HttpStatus.INTERNAL_SERVER_ERROR,
-            "Could not retrieve the saved locations"
-        );
-    }
+            
+            return decodedToken.getUid();
+        } catch(FirebaseAuthException exception){
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Firebase ID token is invalid or expired"
+            );
+        }
     }
 }

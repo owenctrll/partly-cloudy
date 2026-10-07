@@ -1,7 +1,9 @@
 // Context: This class is responsible for connecting to Firestore and performing operations on the database by using the Firestore User ID (UID) to identify the user document. It is marked as a Spring service so that other backend classes can use it.
 // Summary: This class connects to Firestore and provides methods for creating
 // and retrieving user and saved location data using the Firebase UID.
-// All code from ChatGPT
+// All code from ChatGPT - riley
+
+// added get one location - owen
 
 package backend;
 
@@ -21,8 +23,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 // Marks this class as a Spring service so other backend classes can use it.
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FirestoreService {
@@ -159,4 +163,25 @@ public List<Map<String, Object>> getLocations(
 return locations;
         }
 
+public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
+        ApiFuture<DocumentSnapshot> future = firestore
+                .collection("users")
+                .document(uid)
+                .collection("locations")
+                .document(locationId)
+                .get(); 
+        DocumentSnapshot document = future.get();     
+        
+        if(!document.exists()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Location not found"
+                );
+        }
+        Map<String,Object> locationData = 
+                new HashMap<>(document.getData());
+        
+        locationData.put("id",document.getId());
+        return locationData;
+}       
 }
