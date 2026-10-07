@@ -19,7 +19,7 @@ import {
 } from '@react-native-firebase/auth';
 
 // Login screen shown when the user is signed out.
-import TempLoginScreen from './src/screens/TempLoginScreen';
+import {LoginScreen} from './src/screens/LoginScreen';
 
 import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 
@@ -82,7 +82,7 @@ function AppContent() {
           backgroundColor: colors.background,
         }}>
         {/* Show the login screen when nobody is signed in. */}
-        {!user && <TempLoginScreen />}
+        {!user && <LoginScreen />}
 
         {/* Show the developer testing screen when testing is enabled. */}
         {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
