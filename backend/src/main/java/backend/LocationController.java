@@ -2,6 +2,7 @@
 // Summary:It verifies Firebase authentication and uses Firestore for authenticated location data, and it also keeps the team's test endpoint for returning sample location data.
 // Contains code from ChatGPT
 
+//to do: implement endpoints for get, post, put, delete REST calls
 package backend;
 
 import com.google.firebase.auth.FirebaseAuth;
@@ -36,13 +37,14 @@ public class LocationController {
     @GetMapping("/test")
     public Location getTestLocation() {
 
-        Location location = new Location(
-                "Stillwater, OK",
-                "test-place-Id",
-                36.1156,
-                -97.0584
+    Location location = new Location(
+        "Stillwater",
+        "OK",
+        "test-place-Id",
+        36.1156,
+        -97.0584
         );
-
+        
         return location;
     }
 
@@ -97,20 +99,22 @@ public class LocationController {
             String uid = decodedToken.getUid();
 
             // Get the location information from the request body.
+            String placeId = (String) requestBody.get("placeId");
             String cityName = (String) requestBody.get("cityName");
             String stateName = (String) requestBody.get("stateName");
             Object latitudeObject = requestBody.get("latitude");
             Object longitudeObject = requestBody.get("longitude");
 
             // Make sure all required location fields were provided.
-            if (cityName == null ||
+            if (placeId == null ||
+                    cityName == null ||
                     stateName == null ||
                     latitudeObject == null ||
                     longitudeObject == null) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "City, state, latitude, and longitude are required"
+                        "Place ID, city, state, latitude, and longitude are required"
                 );
             }
 
@@ -121,6 +125,7 @@ public class LocationController {
             // Save the location under the authenticated user's UID.
             String locationId = firestoreService.createLocation(
                     uid,
+                    placeId,
                     cityName,
                     stateName,
                     latitude,
