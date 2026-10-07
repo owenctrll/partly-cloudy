@@ -2,9 +2,11 @@ package backend.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import backend.model.WeatherAlert;
 import backend.service.NwsService;
@@ -14,6 +16,8 @@ public class WeatherController {
 
     private final NwsService nwsService;
 
+    
+    
     public WeatherController(NwsService nwsService) {
         this.nwsService = nwsService;
     }
@@ -23,6 +27,11 @@ public class WeatherController {
             @RequestParam double lat,
             @RequestParam double lon) {
 
+                //Error handling, invalid longitude and latitude values
+                if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
+                }
+        //Calls the service to get active alerts based on the location
         return nwsService.getActiveAlerts(lat, lon);
     }
 
