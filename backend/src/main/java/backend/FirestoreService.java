@@ -3,7 +3,7 @@
 // and retrieving user and saved location data using the Firebase UID.
 // All code from ChatGPT - riley
 
-// added get one location - owen
+// added get one location - o
 
 package backend;
 
@@ -27,6 +27,8 @@ import org.springframework.http.HttpStatus;
 // Marks this class as a Spring service so other backend classes can use it.
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 @Service
 public class FirestoreService {
@@ -163,6 +165,7 @@ public List<Map<String, Object>> getLocations(
 return locations;
         }
 
+        // retrieve a saved location given the locatinoId by a verified user.
 public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
         ApiFuture<DocumentSnapshot> future = firestore
                 .collection("users")
@@ -183,5 +186,23 @@ public Map<String, Object> getLocation(String uid, String locationId) throws Exc
         
         locationData.put("id",document.getId());
         return locationData;
-}       
+}
+
+// delete one location given locationId requested by a verified user.
+public void deleteLocation(String uid, String locationId) throws Exception {
+        var locationReference = firestore
+                .collection("users")
+                .document(uid)
+                .collection("locations")
+                .document(locationId);
+        DocumentSnapshot document = locationReference.get().get();
+
+        if(!document.exists()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Location not found"
+                );
+        }
+        locationReference.delete().get();
+}
 }
