@@ -28,12 +28,22 @@ export interface WeatherSnapshot {
 
 export type AlertSeverity = 'extreme' | 'severe' | 'moderate' | 'minor';
 
+// One chunk of an NWS alert description, e.g. label 'WHAT' + text, or a
+// label with a list of items. Unlabeled sections are plain paragraphs.
+// Built by utils/alertText.ts.
+export interface AlertSection {
+  label?: string;
+  text?: string;
+  items?: string[];
+}
+
 export interface WeatherAlert {
   id: string;
   locationId: string;
   severity: AlertSeverity;
   headline: string;
-  description: string;
+  sections: AlertSection[];
+  instruction?: string; // NWS "what to do", when the alert has one
   effective: string;
   expires: string;
 }

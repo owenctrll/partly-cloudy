@@ -1,5 +1,4 @@
 import {
-    WeatherAlert,
     HourlyForecast,
     DailyForecast,
     ConditionStat,
@@ -8,17 +7,6 @@ import {
 
 // MOCK DATA — Sprint 1 only, matches the Stillwater, OK scenario already used
 // in dashboardMockData.ts. Delete/replace once real NWS calls are wired.
-
-export const MOCK_DETAIL_ALERT: WeatherAlert = {
-    id: 'alert-1',
-    locationId: 'loc-1',
-    severity: 'extreme',
-    headline: 'Tornado warning',
-    description:
-        'A tornado warning is in effect for this area. Take shelter immediately in a sturdy building, away from windows.',
-    effective: new Date().toISOString(),
-    expires: new Date(Date.now() + 3600_000).toISOString(),
-};
 
 export const MOCK_CONDITION_STATS: ConditionStat[] = [
     { label: 'Wind', value: '22 mph SW' },

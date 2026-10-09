@@ -1,0 +1,86 @@
+import { cleanInstruction, parseAlertDescription } from '../src/utils/alertText';
+
+// Inputs are trimmed copies of real api.weather.gov alert descriptions.
+
+test('template sections, lead-in line and "- " details', () => {
+  const description =
+    '...The Flood Warning is extended for the following rivers in Iowa...\n\n' +
+    'Wapsipinicon River near De Witt 4S affecting Clinton and Scott Counties.\n\n' +
+    '* WHAT...Major flooding is occurring.\n\n' +
+    '* IMPACTS...At 12.5 feet, Water affects old U.S. Highway 61 near the\nriver.\n\n' +
+    '* ADDITIONAL DETAILS...\n- At 7:30 AM CDT Friday the stage was 12.5 feet.\n' +
+    '- Forecast...The river is expected to rise to a crest of 12.6 feet\nthis evening.\n' +
+    '- Flood stage is 11.0 feet.';
+  expect(parseAlertDescription(description)).toEqual([
+    { text: 'The Flood Warning is extended for the following rivers in Iowa' },
+    { text: 'Wapsipinicon River near De Witt 4S affecting Clinton and Scott Counties.' },
+    { label: 'WHAT', text: 'Major flooding is occurring.' },
+    { label: 'IMPACTS', text: 'At 12.5 feet, Water affects old U.S. Highway 61 near the river.' },
+    {
+      label: 'ADDITIONAL DETAILS',
+      items: [
+        'At 7:30 AM CDT Friday the stage was 12.5 feet.',
+        'Forecast...The river is expected to rise to a crest of 12.6 feet this evening.',
+        'Flood stage is 11.0 feet.',
+      ],
+    },
+  ]);
+});
+
+test('product code dropped, split sentence rejoined, unstarred caps keys', () => {
+  const description =
+    'TORJAX\n\nThe National Weather Service in Jacksonville has issued a\n\n' +
+    '* Tornado Warning for...\nCentral Gilchrist County in northern Florida...\n\n' +
+    '* Until 500 PM EDT.\n\nHAZARD...Tornado.\n\nIMPACT...Flying debris will be dangerous.  Tree\ndamage is likely.';
+  expect(parseAlertDescription(description)).toEqual([
+    {
+      text:
+        'The National Weather Service in Jacksonville has issued a Tornado Warning for... ' +
+        'Central Gilchrist County in northern Florida...',
+    },
+    { text: 'Until 500 PM EDT.' },
+    { label: 'HAZARD', text: 'Tornado.' },
+    { label: 'IMPACT', text: 'Flying debris will be dangerous. Tree damage is likely.' },
+  ]);
+});
+
+test('tropical star headers with item lists', () => {
+  const description =
+    '* LOCATIONS AFFECTED\n- Amory\n- Aberdeen\n\n' +
+    '* WIND\n- Peak Wind Forecast: 10-20 mph with gusts to 45\nmph';
+  expect(parseAlertDescription(description)).toEqual([
+    { label: 'LOCATIONS AFFECTED', items: ['Amory', 'Aberdeen'] },
+    { label: 'WIND', items: ['Peak Wind Forecast: 10-20 mph with gusts to 45 mph'] },
+  ]);
+});
+
+test('marine forecast lines and dot-prefixed synopsis', () => {
+  expect(parseAlertDescription('.TODAY...S wind 35 kt. Seas 13 ft.\n.SAT NIGHT...SW wind 25 kt.')).toEqual([
+    { items: ['Today: S wind 35 kt. Seas 13 ft.', 'Sat night: SW wind 25 kt.'] },
+  ]);
+  expect(parseAlertDescription('.Due to recent heavy rainfall, water levels\nwill rise.')).toEqual([
+    { text: 'Due to recent heavy rainfall, water levels will rise.' },
+  ]);
+});
+
+test('sections with no blank line, or all on one line', () => {
+  const description = 'High surf expected.  * WHERE...Yukon Delta Coast.\n* WHEN...Until Saturday.';
+  expect(parseAlertDescription(description)).toEqual([
+    { text: 'High surf expected.' },
+    { label: 'WHERE', text: 'Yukon Delta Coast.' },
+    { label: 'WHEN', text: 'Until Saturday.' },
+  ]);
+});
+
+test('plain prose and county column tables', () => {
+  expect(parseAlertDescription('IN NORTHERN FLORIDA\n\nHAMILTON              SUWANNEE')).toEqual([
+    { text: 'IN NORTHERN FLORIDA' },
+    { text: 'HAMILTON, SUWANNEE' },
+  ]);
+});
+
+test('instruction text is unwrapped into paragraphs', () => {
+  expect(cleanInstruction('TAKE COVER NOW! Move to a basement or an\ninterior room.\n\nAvoid windows.')).toBe(
+    'TAKE COVER NOW! Move to a basement or an interior room.\n\nAvoid windows.',
+  );
+});

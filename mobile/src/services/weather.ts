@@ -1,5 +1,6 @@
 import { AlertSeverity, SavedLocation, WeatherAlert } from '../types';
 import { severityRank } from '../utils/severity';
+import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
 
 // SPRINT 2: live NWS alerts via the backend's GET /api/weather/alerts
 // (backend/.../controller/WeatherController.java). Forecast/snapshot data
@@ -15,6 +16,7 @@ interface BackendAlert {
   severity: string | null;
   headline: string | null;
   description: string | null;
+  instruction: string | null;
   effective: string | null;
   expires: string | null;
 }
@@ -30,21 +32,6 @@ function toSeverity(nwsSeverity: string | null): AlertSeverity {
   }
 }
 
-// NWS descriptions are hard-wrapped at ~70 characters, so rendering them
-// as-is breaks lines mid-sentence. Blank lines are the real paragraph
-// breaks; single newlines inside a paragraph become spaces. Some products
-// also open with a bare product code (e.g. "AQAEWX"), which is dropped.
-export function cleanDescription(text: string): string {
-  const paragraphs = text
-    .split(/\n\s*\n/)
-    .map(p => p.replace(/\s*\n\s*/g, ' ').trim())
-    .filter(Boolean);
-  if (paragraphs.length > 1 && /^[A-Z0-9]{4,10}$/.test(paragraphs[0])) {
-    paragraphs.shift();
-  }
-  return paragraphs.join('\n\n');
-}
-
 function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherAlert {
   return {
     id: raw.id ?? `${locationId}-alert-${index}`,
@@ -53,7 +40,8 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
     // NWS's own headline is "<event> issued <date> by <office>" — too dense
     // for a title, so the short event name ("Air Quality Alert") is used.
     headline: raw.event ?? raw.headline ?? 'Weather alert',
-    description: cleanDescription(raw.description ?? ''),
+    sections: parseAlertDescription(raw.description ?? ''),
+    ...(raw.instruction ? { instruction: cleanInstruction(raw.instruction) } : {}),
     effective: raw.effective ?? '',
     expires: raw.expires ?? '',
   };

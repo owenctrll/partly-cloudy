@@ -59,7 +59,24 @@ export function DetailScreen({ navigation, route }: Props) {
                         <Text style={styles.eyebrow}>ACTIVE ALERT · {alert.severity.toUpperCase()}</Text>
                     </View>
                     <Text style={styles.alertHeadline}>{alert.headline}</Text>
-                    <Text style={styles.alertDescription}>{alert.description}</Text>
+                    {alert.sections.map((section, i) => (
+                        <View key={i} style={styles.alertSection}>
+                            {section.label && <Text style={styles.sectionLabel}>{section.label}</Text>}
+                            {section.text && <Text style={styles.alertDescription}>{section.text}</Text>}
+                            {section.items?.map((item, j) => (
+                                <View key={j} style={styles.alertItemRow}>
+                                    <Text style={styles.alertDescription}>•</Text>
+                                    <Text style={[styles.alertDescription, styles.alertItemText]}>{item}</Text>
+                                </View>
+                            ))}
+                        </View>
+                    ))}
+                    {alert.instruction && (
+                        <View style={[styles.alertSection, styles.instructionBox]}>
+                            <Text style={styles.sectionLabel}>WHAT TO DO</Text>
+                            <Text style={styles.alertDescription}>{alert.instruction}</Text>
+                        </View>
+                    )}
                     <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
                 </View>
             )}
@@ -171,6 +188,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     eyebrow: { ...typography.caption, color: colors.textMuted, fontWeight: '700', letterSpacing: 1 },
     alertHeadline: { ...typography.h2, color: colors.text },
     alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
+    alertSection: { gap: 4 },
+    alertItemRow: { flexDirection: 'row', gap: spacing.sm, paddingLeft: spacing.xs },
+    alertItemText: { flex: 1 },
+    instructionBox: {
+        backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
+    },
     dot: { width: 8, height: 8, borderRadius: 4 },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
