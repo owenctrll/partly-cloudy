@@ -9,16 +9,21 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 
+import org.apache.tomcat.util.http.parser.Authorization;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.util.Map;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/locations")
@@ -44,7 +49,7 @@ public class LocationController {
         36.1156,
         -97.0584
         );
-        
+
         return location;
     }
 
@@ -60,43 +65,8 @@ public class LocationController {
             @RequestBody Map<String, Object> requestBody
     ) {
 
-        // Make sure the Authorization header was provided.
-        if (authorizationHeader == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header is required"
-            );
-        }
-
-        // Make sure the Authorization header starts with "Bearer ".
-        if (!authorizationHeader.regionMatches(
-                true, 0, "Bearer ", 0, 7)) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Authorization header must use Bearer token"
-            );
-        }
-
-        // Remove "Bearer " and keep only the Firebase ID token.
-        String idToken = authorizationHeader.substring(7).trim();
-
-        // Make sure a token was actually provided.
-        if (idToken.isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Bearer token is missing"
-            );
-        }
-
-        try {
-
-            // Verify the Firebase ID token.
-            FirebaseToken decodedToken =
-                    FirebaseAuth.getInstance().verifyIdToken(idToken);
-
-            // Get the UID from the verified token.
-            String uid = decodedToken.getUid();
+        String uid = verifyToken(authorizationHeader);
+        try{
 
             // Get the location information from the request body.
             String placeId = (String) requestBody.get("placeId");
@@ -139,15 +109,7 @@ public class LocationController {
                     "message", "Location created successfully"
             );
 
-        } catch (FirebaseAuthException exception) {
-
-            // The Firebase token could not be verified.
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Firebase ID token is invalid or expired"
-            );
-
-        } catch (ResponseStatusException exception) {
+        }catch (ResponseStatusException exception) {
 
             // Pass our intentional HTTP errors back to the client.
             throw exception;
@@ -158,6 +120,79 @@ public class LocationController {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not create location"
+            );
+        }
+    }
+
+    // GET all locations for the requesting user
+    @GetMapping 
+    public List<Map<String, Object>> getLocations(
+        @RequestHeader(value="Authorization", required=false)
+        String authorizationHeader
+    ){
+        String uid = verifyToken(authorizationHeader);
+        try {
+            return firestoreService.getLocations(uid);
+        } catch(Exception exception){
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not retrieve the saved locations"
+            );
+    }
+    }
+    
+    @GetMapping("/{locationId}")
+    public Map<String, Object> getLocation(
+        @RequestHeader(value = "Authorization", required = false)
+        String authorizationHeader,
+        @PathVariable  String locationId
+    ){
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+            return firestoreService.getLocation(uid,locationId);
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not retrieve the saved location"
+            );
+        }
+    }
+
+
+    private String verifyToken(String authorizationHeader){
+        if(authorizationHeader == null){
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Authorization header is required"
+            );
+        }
+        if(!authorizationHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Authorization header must use Bearer token"
+            );
+        }
+
+        String idToken = authorizationHeader.substring(7).trim();
+
+        if(idToken.isEmpty()){
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Token must not be missing"
+            );
+        }
+        try {
+            FirebaseToken decodedToken =
+                FirebaseAuth.getInstance().verifyIdToken(idToken);
+            
+            return decodedToken.getUid();
+        } catch(FirebaseAuthException exception){
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Firebase ID token is invalid or expired"
             );
         }
     }
