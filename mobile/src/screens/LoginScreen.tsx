@@ -115,51 +115,57 @@ export function LoginScreen() {
             ))}
           </View>
 
-          {isSignUp && (
+          {/* Keyed on mode so switching tabs remounts the fields. Inserting
+              Display Name above the existing fields could leave the EMAIL
+              label at its old Sign in position on Android, drawn over the
+              Display Name box. Values live in state, so nothing typed is lost. */}
+          <View key={mode} style={styles.fields}>
+            {isSignUp && (
+              <View style={styles.field}>
+                <Text style={styles.label}>DISPLAY NAME</Text>
+                <TextInput
+                  style={styles.input}
+                  value={displayName}
+                  onChangeText={setDisplayName}
+                  placeholder="How you'll appear in the app"
+                  placeholderTextColor={colors.textMuted}
+                  autoCapitalize="none"
+                  autoComplete="username"
+                  textContentType="username"
+                />
+              </View>
+            )}
+
             <View style={styles.field}>
-              <Text style={styles.label}>DISPLAY NAME</Text>
+              <Text style={styles.label}>EMAIL</Text>
               <TextInput
                 style={styles.input}
-                value={displayName}
-                onChangeText={setDisplayName}
-                placeholder="How you'll appear in the app"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@example.com"
                 placeholderTextColor={colors.textMuted}
+                keyboardType="email-address"
                 autoCapitalize="none"
-                autoComplete="username"
-                textContentType="username"
+                autoComplete="email"
+                textContentType="emailAddress"
               />
             </View>
-          )}
 
-          <View style={styles.field}>
-            <Text style={styles.label}>EMAIL</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@example.com"
-              placeholderTextColor={colors.textMuted}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              textContentType="emailAddress"
-            />
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>PASSWORD</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              placeholder={isSignUp ? 'At least 6 characters' : 'Your password'}
-              placeholderTextColor={colors.textMuted}
-              secureTextEntry
-              autoComplete={isSignUp ? 'password-new' : 'password'}
-              textContentType={isSignUp ? 'newPassword' : 'password'}
-              onSubmitEditing={handleSubmit}
-              returnKeyType="go"
-            />
+            <View style={styles.field}>
+              <Text style={styles.label}>PASSWORD</Text>
+              <TextInput
+                style={styles.input}
+                value={password}
+                onChangeText={setPassword}
+                placeholder={isSignUp ? 'At least 6 characters' : 'Your password'}
+                placeholderTextColor={colors.textMuted}
+                secureTextEntry
+                autoComplete={isSignUp ? 'password-new' : 'password'}
+                textContentType={isSignUp ? 'newPassword' : 'password'}
+                onSubmitEditing={handleSubmit}
+                returnKeyType="go"
+              />
+            </View>
           </View>
 
           {!!error && (
@@ -213,6 +219,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   tabButtonActive: { backgroundColor: colors.surface },
   tabButtonText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
   tabButtonTextActive: { color: colors.text },
+  fields: { gap: spacing.md },
   field: { gap: 6 },
   label: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
   input: {
