@@ -4,11 +4,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DetailScreen } from '../screens/DetailScreen';
 import { useTheme } from '../theme/ThemeContext';
-import { SavedLocation } from '../types';
+import { SavedLocation, WeatherAlert } from '../types';
 
 export type RootStackParamList = {
     Dashboard: undefined;
-    LocationDetail: { location: SavedLocation };
+    // alert: the location's top live alert, passed from the dashboard so
+    // the detail screen doesn't refetch it.
+    LocationDetail: { location: SavedLocation; alert?: WeatherAlert };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

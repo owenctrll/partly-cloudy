@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -8,17 +8,19 @@ import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
-import { MOCK_ALERTS, MOCK_LOCATIONS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
+import { MOCK_LOCATIONS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
+import { fetchTopAlerts } from '../services/weather';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { SavedLocation } from '../types';
+import type { SavedLocation, WeatherAlert } from '../types';
 
 // SPRINT 2: navigation wired via React Navigation (was a manual state swap
 // in App.tsx last sprint — that broke the Android hardware back button,
 // this doesn't).
 //
-// Still mock data for location/weather/alerts — see
-// src/mocks/dashboardMockData.ts. Swapping that for live NWS data is a
-// separate Sprint 2 task, not done here.
+// Alerts are live from NWS via the backend (services/weather.ts), loaded on
+// mount and on pull-to-refresh. Locations (the four defaults) and the
+// temp/wind/forecast snapshot are still mock — see
+// src/mocks/dashboardMockData.ts.
 //
 // STILL OPEN: 5+ saved locations — long scroll vs. collapsing no-alert
 // cities. Sorting below works either way.
@@ -31,24 +33,43 @@ export function DashboardScreen() {
   const navigation = useNavigation<DashboardNavProp>();
   const [locations] = useState(MOCK_LOCATIONS);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
+  const [failedCount, setFailedCount] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadAlerts = useCallback(async () => {
+    const result = await fetchTopAlerts(locations);
+    setAlerts(result.alerts);
+    setFailedCount(result.failedCount);
+  }, [locations]);
+
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadAlerts();
+    setRefreshing(false);
+  };
 
   const sortedLocations = useMemo(() => {
     return [...locations].sort((a, b) => {
-      const rankA = severityRank(MOCK_ALERTS[a.id]?.severity);
-      const rankB = severityRank(MOCK_ALERTS[b.id]?.severity);
+      const rankA = severityRank(alerts[a.id]?.severity);
+      const rankB = severityRank(alerts[b.id]?.severity);
       return rankA - rankB;
     });
-  }, [locations]);
+  }, [locations, alerts]);
 
   const topAlertEntry = useMemo(() => {
-    const withAlerts = sortedLocations.filter(loc => MOCK_ALERTS[loc.id]);
+    const withAlerts = sortedLocations.filter(loc => alerts[loc.id]);
     if (withAlerts.length === 0) return null;
     const topLocation = withAlerts[0]; // sortedLocations is already severity-sorted
-    return { location: topLocation, alert: MOCK_ALERTS[topLocation.id], count: withAlerts.length };
-  }, [sortedLocations]);
+    return { location: topLocation, alert: alerts[topLocation.id], count: withAlerts.length };
+  }, [sortedLocations, alerts]);
 
   const openDetail = (location: SavedLocation) =>
-    navigation.navigate('LocationDetail', { location });
+    navigation.navigate('LocationDetail', { location, alert: alerts[location.id] });
 
   const handleAddLocationPress = () => {
     Alert.alert(
@@ -90,6 +111,14 @@ export function DashboardScreen() {
         onPress={openDetail}
       />
 
+      {failedCount > 0 && (
+        <Text style={styles.alertLoadError}>
+          {failedCount === locations.length
+            ? 'Couldn’t load alerts. Pull down to retry.'
+            : `Couldn’t load alerts for ${failedCount} location${failedCount === 1 ? '' : 's'}. Pull down to retry.`}
+        </Text>
+      )}
+
       <View style={styles.searchPlaceholder}>
         <Text onPress={handleAddLocationPress} style={styles.searchPlaceholderText}>
           + Search a US city to add (Sprint 3)
@@ -100,6 +129,8 @@ export function DashboardScreen() {
         style={styles.list}
         data={sortedLocations}
         keyExtractor={item => item.id}
+        refreshing={refreshing}
+        onRefresh={handleRefresh}
         ListEmptyComponent={
           <Text style={styles.emptyText}>
             No saved locations yet — search above to add one.
@@ -109,7 +140,7 @@ export function DashboardScreen() {
           <LocationCard
             location={item}
             snapshot={MOCK_SNAPSHOTS[item.id]}
-            activeAlert={MOCK_ALERTS[item.id]}
+            activeAlert={alerts[item.id]}
             onPress={() => openDetail(item)}
           />
         )}
@@ -139,6 +170,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   themeTogglePressed: { opacity: 0.7 },
   themeToggleText: { ...typography.caption, color: colors.text, fontWeight: '600' },
+  alertLoadError: {
+    ...typography.caption,
+    color: colors.severity.severe,
+    marginBottom: spacing.sm,
+  },
   searchPlaceholder: {
     backgroundColor: colors.surface,
     borderRadius: 12,
