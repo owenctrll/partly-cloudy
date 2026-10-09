@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { MOCK_ALERTS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
+import { MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
 import {
     MOCK_CONDITION_STATS,
     MOCK_HOURLY_FORECAST,
@@ -13,8 +13,8 @@ import {
 } from '../mocks/locationDetailMockData';
 
 // SPRINT 2: reached from the dashboard via React Navigation. City, current
-// temp/forecast and the active alert come from the tapped location (same
-// mock data the dashboard uses). Stats, hourly/daily forecast and alert
+// temp/forecast come from the tapped location (same mock data the dashboard
+// uses); the active alert is the live one the dashboard passes in. Stats, hourly/daily forecast and alert
 // history are still the Stillwater, OK mock scenario for every location until
 // live NWS data is wired. Icons deferred (no react-native-svg yet); weather
 // conditions shown as plain text labels for now.
@@ -34,10 +34,9 @@ const formatTime = (iso: string) =>
 export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme();
     const styles = useThemedStyles(makeStyles);
-    const { location } = route.params;
+    const { location, alert } = route.params;
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
 
-    const alert = MOCK_ALERTS[location.id];
     const snapshot = MOCK_SNAPSHOTS[location.id];
 
     return (
