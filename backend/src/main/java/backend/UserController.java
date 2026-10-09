@@ -1,234 +1,284 @@
-// Context: This class is a Spring REST controller that provides an API endpoint for retrieving the Firestore user document of the currently authenticated Firebase user. It verifies the Firebase ID token sent in the Authorization header and uses the Firebase UID to look up the corresponding user document in Firestore.
-// Summary: This class defines a REST API endpoint that retrieves the Firestore user document for the authenticated Firebase user by verifying the ID token and using the UID to query Firestore.
-// All code from ChatGPT
+// Context: This class is a Spring REST controller that provides an API endpoint for retrieving the Firestore user document of the currently authenticated Firebase user. It verifies the Firebase ID token sent in the Authorization header and uses the Firebase UID to look up the corresponding user document in Firestore. 
+// Summary: This class defines a REST API endpoint that retrieves the Firestore user document for the authenticated Firebase user by verifying the ID token and using the UID to query Firestore. 
+// Code help from Claude 
 
 package backend;
 
-// Firebase Authentication classes.
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 
-// Firestore document class.
-import com.google.cloud.firestore.DocumentSnapshot;
-
-// Spring HTTP status codes.
 import org.springframework.http.HttpStatus;
-
-// Spring annotations for creating an API controller.
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-// Used to return HTTP errors.
 import org.springframework.web.server.ResponseStatusException;
 
-// Used to return the Firestore data as JSON.
 import java.util.Map;
 
 @RestController
+@RequestMapping("/api/users")
 public class UserController {
 
-    // FirestoreService handles communication with Firestore.
+    // Gives this controller access to our Firestore operations.
     private final FirestoreService firestoreService;
 
-    // Spring gives this controller the FirestoreService
-    // when the application starts.
+    // Spring automatically provides the FirestoreService.
     public UserController(FirestoreService firestoreService) {
         this.firestoreService = firestoreService;
     }
 
-    // GET /api/user
-    //
-    // This endpoint returns the Firestore user data
-    // belonging to the currently authenticated Firebase user.
-    @GetMapping("/api/user")
-    public Map<String, Object> getUser(
-            @RequestHeader(value = "Authorization", required = false)
-            String authorizationHeader) {
+    // Test endpoint that returns a sample user without requiring authentication.
+    // Returns a Map instead of a User object so passwordHash is never serialized.
+    @GetMapping("/test")
+    public Map<String, Object> getTestUser() {
+        return Map.of(
+                "username", "testuser",
+                "email", "test@example.com"
+        );
+    }
 
-        // Make sure the mobile application sent an Authorization header.
+    // Creates the profile for the currently authenticated user.
+    // Firebase Auth owns the password, so no password is accepted here.
+    @PostMapping
+    public Map<String, Object> createUser(
+
+            // Gets the Firebase ID token from the Authorization header.
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader,
+
+            // Gets the profile information sent by the mobile app.
+            @RequestBody Map<String, Object> requestBody
+    ) {
+
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+
+            String username = (String) requestBody.get("username");
+            String email = (String) requestBody.get("email");
+
+            if (username == null || email == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Username and email are required"
+                );
+            }
+
+            // Reuse the User class validation (trims, lowercases email, checks format).
+            User validated = buildValidatedUser(username, email);
+
+            // A user should only have one profile.
+            if (firestoreService.getUser(uid) != null) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "A profile already exists for this user"
+                );
+            }
+
+            // Save the profile under the authenticated user's UID.
+            firestoreService.createUser(
+                    uid,
+                    validated.getUsername(),
+                    validated.getEmail()
+            );
+
+            return Map.of(
+                    "created", true,
+                    "userId", uid,
+                    "message", "User created successfully"
+            );
+
+        } catch (ResponseStatusException exception) {
+
+            // Pass our intentional HTTP errors back to the client.
+            throw exception;
+
+        } catch (Exception exception) {
+
+            // Handle unexpected Firestore/server errors.
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not create user"
+            );
+        }
+    }
+
+    // GET the profile of the requesting user.
+    // Uses /me so the user id always comes from the verified token,
+    // never from a value the client can change in the URL.
+    @GetMapping("/me")
+    public Map<String, Object> getCurrentUser(
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader
+    ) {
+
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+
+            Map<String, Object> user = firestoreService.getUser(uid);
+
+            if (user == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No profile found for this user"
+                );
+            }
+
+            return user;
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not retrieve the user"
+            );
+        }
+    }
+
+    // Updates the username and email of the requesting user.
+    @PutMapping("/me")
+    public Map<String, Object> updateCurrentUser(
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader,
+            @RequestBody Map<String, Object> requestBody
+    ) {
+
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+
+            String username = (String) requestBody.get("username");
+            String email = (String) requestBody.get("email");
+
+            if (username == null || email == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Username and email are required"
+                );
+            }
+
+            User validated = buildValidatedUser(username, email);
+
+            if (firestoreService.getUser(uid) == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No profile found for this user"
+                );
+            }
+
+            firestoreService.updateUser(
+                    uid,
+                    validated.getUsername(),
+                    validated.getEmail()
+            );
+
+            return Map.of(
+                    "updated", true,
+                    "message", "User updated successfully"
+            );
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not update user"
+            );
+        }
+    }
+
+    // Deletes the requesting user's profile.
+    // FirestoreService.deleteUser should also delete the user's saved locations.
+    @DeleteMapping("/me")
+    public Map<String, Object> deleteCurrentUser(
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader
+    ) {
+
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+
+            if (firestoreService.getUser(uid) == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "No profile found for this user"
+                );
+            }
+
+            firestoreService.deleteUser(uid);
+
+            return Map.of(
+                    "deleted", true,
+                    "message", "User deleted successfully"
+            );
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not delete user"
+            );
+        }
+    }
+
+    // Uses the User class constructor to validate and normalize input.
+    // The passwordHash is null because Firebase Auth handles passwords,
+    // and this object is never saved - only its cleaned values are used.
+    private User buildValidatedUser(String username, String email) {
+        try {
+            return new User(username, email, null);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    exception.getMessage()
+            );
+        }
+    }
+
+    // Same token check as LocationController.
+    // Consider moving this into a shared class so both controllers use one copy.
+    private String verifyToken(String authorizationHeader) {
         if (authorizationHeader == null) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Authorization header is required"
             );
         }
-
-        // Make sure the Authorization header starts with "Bearer ".
-        if (!authorizationHeader.regionMatches(
-                true, 0, "Bearer ", 0, 7)) {
-
+        if (!authorizationHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Authorization header must use Bearer token"
             );
         }
 
-        // Remove "Bearer " and keep only the Firebase ID token.
         String idToken = authorizationHeader.substring(7).trim();
 
-        // Make sure a token was actually provided.
         if (idToken.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
-                    "Bearer token is missing"
+                    "Token must not be missing"
             );
         }
-
         try {
-
-            // Firebase Admin SDK verifies the ID token.
             FirebaseToken decodedToken =
                     FirebaseAuth.getInstance().verifyIdToken(idToken);
 
-            // Get the Firebase UID from the verified token.
-            String uid = decodedToken.getUid();
-
-            // Look for the user's document in:
-            //
-            // users/{uid}
-            //
-            // The UID comes from the verified token,
-            // not from the mobile application request.
-            DocumentSnapshot userDocument =
-                    firestoreService.getUser(uid);
-
-            // Check whether the document exists.
-            if (!userDocument.exists()) {
-
-                // Return a 404 if the authenticated user
-                // does not have a Firestore user document yet.
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "User document not found"
-                );
-            }
-
-            // Return the Firestore document data as JSON.
-            return userDocument.getData();
-
+            return decodedToken.getUid();
         } catch (FirebaseAuthException exception) {
-
-            // The Firebase ID token could not be verified.
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Firebase ID token is invalid or expired"
             );
-
-        } catch (ResponseStatusException exception) {
-
-            // Pass our intentional HTTP errors through unchanged.
-            throw exception;
-
-        } catch (Exception exception) {
-
-            // Handle unexpected Firestore/backend errors.
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Could not retrieve user data"
-            );
         }
     }
-
-    // POST /api/user
-    //
-    // Creates a Firestore user document for the currently
-    // authenticated Firebase user.
-    @PostMapping("/api/user")
-    public Map<String, Object> createUser(
-        @RequestHeader(value = "Authorization", required = false)
-        String authorizationHeader,
-    
-        @RequestBody Map<String, String> requestBody) {
-
-        // Make sure the Authorization header was provided.
-        if (authorizationHeader == null) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Authorization header is required"
-            );
-        }
-
-        // Make sure the header uses the Bearer token format.
-        if (!authorizationHeader.regionMatches(
-            true, 0, "Bearer ", 0, 7)) {
-
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Authorization header must use Bearer token"
-            );
-        }
-
-        // Remove "Bearer " from the header.
-        String idToken = authorizationHeader.substring(7).trim();
-
-        // Make sure the token is not empty.
-        if (idToken.isEmpty()) {
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Bearer token is missing"
-            );
-        }
-
-        try {
-
-            // Verify the Firebase ID token.
-            FirebaseToken decodedToken =
-                FirebaseAuth.getInstance().verifyIdToken(idToken);
-
-            // Get the Firebase UID from the verified token.
-            String uid = decodedToken.getUid();
-
-            // Get the display name sent by the mobile application.
-            String displayName = requestBody.get("displayName");
-
-            // Make sure a display name was provided.
-            if (displayName == null || displayName.trim().isEmpty()) {
-                throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Display name is required"
-                );
-            }
-
-            // Remove extra spaces from the beginning and end.
-            displayName = displayName.trim();
-
-            // Get the user's email from the verified Firebase token.
-            String email = decodedToken.getEmail();
-
-            // Create the Firestore user document.
-            firestoreService.createUser(
-                uid,
-                email,
-                displayName
-            );
-
-            // Return information confirming that the document was created.
-            return Map.of(
-                "created", true,
-                "uid", uid,
-                "message", "User created successfully"
-            );
-
-        } catch (FirebaseAuthException exception) {
-
-            // The Firebase ID token could not be verified.
-            throw new ResponseStatusException(
-                HttpStatus.UNAUTHORIZED,
-                "Firebase ID token is invalid or expired"
-            );
-
-        } catch (Exception exception) {
-
-            // Handle unexpected Firestore/backend errors.
-            throw new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "Could not create user"
-            );
-        }
-    }
-
 }
