@@ -205,4 +205,27 @@ public void deleteLocation(String uid, String locationId) throws Exception {
         }
         locationReference.delete().get();
 }
+
+        // Updates the email and display name on an existing user document.
+public void updateUser(String uid, String email, String displayName) throws Exception {
+    firestore.collection("users")
+            .document(uid)
+            .update("email", email, "displayName", displayName)
+            .get();
+}
+
+// Deletes a user's profile and all of their saved locations.
+// Firestore does not delete subcollections automatically,
+// so the locations are removed first.
+public void deleteUser(String uid) throws Exception {
+    var userReference = firestore.collection("users").document(uid);
+
+    QuerySnapshot locations = userReference.collection("locations").get().get();
+
+    for (DocumentSnapshot location : locations.getDocuments()) {
+        location.getReference().delete().get();
+    }
+
+    userReference.delete().get();
+}
 }

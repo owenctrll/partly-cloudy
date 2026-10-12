@@ -7,6 +7,7 @@ package backend;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
+import com.google.cloud.firestore.DocumentSnapshot;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -74,19 +76,16 @@ public class UserController {
             User validated = buildValidatedUser(username, email);
 
             // A user should only have one profile.
-            if (firestoreService.getUser(uid) != null) {
+            if (firestoreService.getUser(uid).exists()) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "A profile already exists for this user"
                 );
             }
 
-            // Save the profile under the authenticated user's UID.
-            firestoreService.createUser(
-                    uid,
-                    validated.getUsername(),
-                    validated.getEmail()
-            );
+            // FirestoreService.createUser takes (uid, email, displayName).
+            firestoreService.createUser(uid, validated.getEmail(), validated.getUsername());
+
 
             return Map.of(
                     "created", true,
@@ -122,17 +121,19 @@ public class UserController {
 
         try {
 
-            Map<String, Object> user = firestoreService.getUser(uid);
+            
+            DocumentSnapshot snapshot = firestoreService.getUser(uid);
 
-            if (user == null) {
+            if (!snapshot.exists()) {
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "No profile found for this user"
                 );
             }
 
+            Map<String, Object> user = new HashMap<>(snapshot.getData());
+            user.put("id", uid);
             return user;
-
         } catch (ResponseStatusException exception) {
             throw exception;
         } catch (Exception exception) {
@@ -167,18 +168,15 @@ public class UserController {
 
             User validated = buildValidatedUser(username, email);
 
-            if (firestoreService.getUser(uid) == null) {
+            DocumentSnapshot snapshot = firestoreService.getUser(uid);
+            if (!snapshot.exists()) {
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "No profile found for this user"
                 );
             }
 
-            firestoreService.updateUser(
-                    uid,
-                    validated.getUsername(),
-                    validated.getEmail()
-            );
+            firestoreService.updateUser(uid, validated.getEmail(), validated.getUsername());
 
             return Map.of(
                     "updated", true,
@@ -207,7 +205,8 @@ public class UserController {
 
         try {
 
-            if (firestoreService.getUser(uid) == null) {
+            DocumentSnapshot snapshot = firestoreService.getUser(uid);
+            if (!snapshot.exists()) {
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "No profile found for this user"
