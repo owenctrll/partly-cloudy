@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {View, Text, Button, TextInput} from 'react-native';
+import {View, Text, Button} from 'react-native';
 
 import {
   getIdToken,
@@ -8,13 +8,13 @@ import {
 
 export const DeveloperTestScreen = () => {
   const [message, setMessage] = useState('');
-  const [testLocationId, setTestLocationId] = useState<string | null>(null);
 
   const handleGetToken = async () => {
     try {
       const token = await getIdToken();
 
       setMessage(`Firebase ID token retrieved:\n${token}`);
+
       console.log('Firebase ID token:', token);
     } catch (error) {
       setMessage(`Could not get ID token: ${String(error)}`);
@@ -84,7 +84,6 @@ export const DeveloperTestScreen = () => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            placeId: 'test-place-Id',
             cityName: 'Stillwater',
             stateName: 'Oklahoma',
             latitude: 36.1156,
@@ -93,104 +92,17 @@ export const DeveloperTestScreen = () => {
         },
       );
 
-      const responseText = await response.text();
-      let responseData: any;
-
-      try {
-        responseData = JSON.parse(responseText);
-      } catch {
-        responseData = responseText;
-      }
-
-      if (!response.ok) {
-        setMessage(
-          `Create location failed (${response.status}): ${responseText}`,
-        );
-        return;
-      }
-
-      if (!responseData.locationId) {
-        setMessage(
-          `Location created, but no location ID was returned: ${responseText}`,
-        );
-        return;
-      }
-
-      setTestLocationId(responseData.locationId);
+      const responseData = await response.json();
 
       setMessage(
-        `Test location created successfully.\nLocation ID: ${responseData.locationId}`,
+        `Create location response (${response.status}): ${JSON.stringify(
+          responseData,
+        )}`,
       );
     } catch (error) {
       setMessage(`Could not create location: ${String(error)}`);
     }
   };
-
-  const handleDeleteLocation = async () => {
-  try {
-    const token = await getIdToken();
-
-    // Get the current user's saved locations from Firestore.
-    const locationsResponse = await fetch(
-      'http://10.0.2.2:8080/api/locations',
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    );
-
-    if (!locationsResponse.ok) {
-      const responseText = await locationsResponse.text();
-      setMessage(
-        `Could not find test location (${locationsResponse.status}): ${responseText}`,
-      );
-      return;
-    }
-
-    const locations = await locationsResponse.json();
-
-    // Find the test location created by the developer test button.
-    const testLocation = locations.find(
-      (location: any) =>
-        location.placeId === 'test-place-Id' &&
-        location.cityName === 'Stillwater' &&
-        location.stateName === 'Oklahoma',
-    );
-
-    // Stop if the test location is not in Firestore.
-    if (!testLocation) {
-      setMessage('No test location exists in Firestore. Nothing was deleted.');
-      setTestLocationId(null);
-      return;
-    }
-
-    // Delete the matching location using its Firestore document ID.
-    const deleteResponse = await fetch(
-      `http://10.0.2.2:8080/api/locations/${encodeURIComponent(testLocation.id)}`,
-      {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
-    );
-
-    if (!deleteResponse.ok) {
-      const responseText = await deleteResponse.text();
-      setMessage(
-        `Delete location failed (${deleteResponse.status}): ${responseText}`,
-      );
-      return;
-    }
-
-    setTestLocationId(null);
-    setMessage('Test location deleted successfully.');
-  } catch (error) {
-    setMessage(`Could not delete test location: ${String(error)}`);
-  }
-};
 
   const handleSignOut = async () => {
     try {
@@ -223,11 +135,6 @@ export const DeveloperTestScreen = () => {
       <Button
         title="Create Test Location"
         onPress={handleCreateLocation}
-      />
-
-      <Button
-        title="Delete Test Location"
-        onPress={handleDeleteLocation}
       />
 
       <Button

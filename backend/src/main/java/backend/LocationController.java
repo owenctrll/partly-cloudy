@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.util.Map;
@@ -121,36 +120,6 @@ public class LocationController {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not create location"
-            );
-        }
-    }
-
-    // Deletes a saved location belonging to the authenticated user.
-    @DeleteMapping("/{locationId}")
-    public ResponseEntity<Void> deleteLocation(
-            @RequestHeader(value = "Authorization", required = false)
-            String authorizationHeader,
-            @PathVariable String locationId
-    ) {
-        // Verify the Firebase token and get the user's UID.
-        String uid = verifyToken(authorizationHeader);
-
-        try {
-            // Delete the location from the authenticated user's Firestore data.
-            firestoreService.deleteLocation(uid, locationId);
-
-            // Return HTTP 204 when deletion succeeds.
-            return ResponseEntity.noContent().build();
-
-        } catch (ResponseStatusException exception) {
-            // Preserve errors such as a location not being found.
-            throw exception;
-
-        } catch (Exception exception) {
-            // Report unexpected deletion errors.
-            throw new ResponseStatusException(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Could not delete the saved location"
             );
         }
     }
