@@ -5,10 +5,12 @@ import {
   getIdToken,
   signOut,
 } from '../services/auth';
+import { ScreenStackHeaderBackButtonImage } from 'react-native-screens';
 
 export const DeveloperTestScreen = () => {
   const [message, setMessage] = useState('');
   const [testLocationId, setTestLocationId] = useState<string | null>(null);
+  const [locationIdInput, setLocationIdInput] = useState('');
 
   const handleGetToken = async () => {
     try {
@@ -86,7 +88,7 @@ export const DeveloperTestScreen = () => {
           body: JSON.stringify({
             placeId: 'test-place-Id',
             cityName: 'Stillwater',
-            stateName: 'Oklahoma',
+            stateName: 'OK',
             latitude: 36.1156,
             longitude: -97.0584,
           }),
@@ -156,7 +158,7 @@ export const DeveloperTestScreen = () => {
       (location: any) =>
         location.placeId === 'test-place-Id' &&
         location.cityName === 'Stillwater' &&
-        location.stateName === 'Oklahoma',
+        location.stateName === 'OK',
     );
 
     // Stop if the test location is not in Firestore.
@@ -201,6 +203,77 @@ export const DeveloperTestScreen = () => {
     }
   };
 
+  const handleGetAllLocations = async () => {
+    try {
+      const token = await getIdToken();
+
+      if (!token) {
+        setMessage('Error: No Firebase ID token found.');
+        return;
+      }
+
+      const response = await fetch(
+        'http://10.0.2.2:8080/api/locations',
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(`Error (${response.status}): ${JSON.stringify(data)}`);
+        return;
+      }
+
+      setMessage(`All Locations:\n${JSON.stringify(data, null, 2)}`);
+    } catch (error) {
+      setMessage(`Get All Locations failed: ${String(error)}`);
+    }
+  };
+
+  const handleGetOneLocation = async () => {
+    const locationId = locationIdInput.trim();
+
+    if (!locationId) {
+      setMessage('Please enter a Location ID.');
+      return;
+    }
+
+    try {
+      const token = await getIdToken();
+
+      if (!token) {
+        setMessage('Error: No Firebase ID token found.');
+        return;
+      }
+
+      const response = await fetch(
+        `http://10.0.2.2:8080/api/locations/${encodeURIComponent(locationId)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(`Error (${response.status}): ${JSON.stringify(data)}`);
+        return;
+      }
+
+      setMessage(`Location Details:\n${JSON.stringify(data, null, 2)}`);
+    } catch (error) {
+      setMessage(`Get One Location failed: ${String(error)}`);
+    }
+  };
+
   return (
     <View style={{padding: 20}}>
       <Text>Developer Testing</Text>
@@ -228,6 +301,23 @@ export const DeveloperTestScreen = () => {
       <Button
         title="Delete Test Location"
         onPress={handleDeleteLocation}
+      />
+
+      <TextInput
+        placeholder="Enter Location ID"
+        value={locationIdInput}
+        onChangeText={setLocationIdInput}
+        autoCapitalize="none"
+      />
+
+      <Button
+        title="Get One Location"
+        onPress={handleGetOneLocation}
+      />
+
+      <Button
+        title="Get All Locations"
+        onPress={handleGetAllLocations}
       />
 
       <Button
