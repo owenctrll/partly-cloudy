@@ -110,9 +110,13 @@ export const createBackendUser = async (displayName: string) => {
   // Get the Firebase ID token for the currently signed-in user.
   const token = await getIdToken();
 
+  // The backend stores the email alongside the username, so send the
+  // address Firebase has for this account.
+  const email = auth.currentUser?.email;
+
   // Send the Firebase ID token to the Spring Boot backend.
   const response = await fetch(
-    'http://10.0.2.2:8080/api/user',
+    'http://10.0.2.2:8080/api/users',
     {
       // POST tells the backend that we want to create a user document.
       method: 'POST',
@@ -123,9 +127,10 @@ export const createBackendUser = async (displayName: string) => {
         'Content-Type': 'application/json',
       },
 
-      // Send the display name as JSON.
+      // The backend's UserController requires both fields.
       body: JSON.stringify({
-        displayName: displayName,
+        username: displayName,
+        email: email,
       }),
     },
   );
