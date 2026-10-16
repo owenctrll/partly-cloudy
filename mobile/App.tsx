@@ -29,7 +29,7 @@ import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
 
 // Set to true while testing Firebase/backend functionality.
 // Set to false to use the normal application navigation.
-const SHOW_DEVELOPER_TESTS = false;
+const SHOW_DEVELOPER_TESTS = true;
 
 function AppContent() {
   const {colors, scheme} = useTheme();
