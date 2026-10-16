@@ -1,0 +1,306 @@
+import React from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { useNotificationSettings } from '../settings/NotificationSettingsContext';
+import { getCurrentUser, signOut } from '../services/auth';
+import { severityRank } from '../utils/severity';
+import { MOCK_LOCATIONS } from '../mocks/dashboardMockData';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import type { AlertSeverity } from '../types';
+import { version as appVersion } from '../../package.json';
+
+// SPRINT 3: settings layout + notification preferences.
+//
+// Notification choices are saved on-device only (see
+// NotificationSettingsContext) — nothing delivers notifications yet.
+// Locations are the dashboard's mock defaults until saved locations come
+// from Firestore.
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
+
+const APPEARANCE_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+const SEVERITY_OPTIONS: { value: AlertSeverity; label: string }[] = [
+  { value: 'extreme', label: 'Extreme' },
+  { value: 'severe', label: 'Severe' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'minor', label: 'Minor' },
+];
+
+// e.g. 'severe' -> "Extreme and Severe alerts"
+function describeSeverities(minimum: AlertSeverity): string {
+  const included = SEVERITY_OPTIONS.filter(o => severityRank(o.value) <= severityRank(minimum)).map(o => o.label);
+  if (included.length === SEVERITY_OPTIONS.length) return 'all alerts';
+  if (included.length === 1) return `${included[0]} alerts only`;
+  return `${included.slice(0, -1).join(', ')} and ${included[included.length - 1]} alerts`;
+}
+
+export function SettingsScreen({ navigation }: Props) {
+  const { colors, scheme, preference, setPreference } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  const {
+    settings,
+    setEnabled,
+    setMinimumSeverity,
+    setChannel,
+    setLocationEnabled,
+    isLocationEnabled,
+  } = useNotificationSettings();
+  const user = getCurrentUser();
+  const notificationsOff = !settings.enabled;
+
+  // Dark surfaces would hide the thumb, so use the light text color there.
+  const switchColors = {
+    trackColor: { false: colors.border, true: colors.accent },
+    thumbColor: scheme === 'dark' ? colors.text : colors.surface,
+  };
+
+  const handleSignOut = () => {
+    Alert.alert('Sign out?', 'You’ll need to sign in again to see your locations.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out',
+        style: 'destructive',
+        // App.tsx's onAuthStateChanged swaps back to the login screen.
+        onPress: () => signOut().catch(e => Alert.alert('Couldn’t sign out', String(e))),
+      },
+    ]);
+  };
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.headerRow}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Text style={styles.backButtonText}>{'<'}</Text>
+        </Pressable>
+        <Text style={styles.title}>Settings</Text>
+      </View>
+
+      {/* ACCOUNT */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Name</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>
+              {user?.displayName || '—'}
+            </Text>
+          </View>
+          <View style={[styles.row, styles.rowDivider]}>
+            <Text style={styles.rowLabel}>Email</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>
+              {user?.email ?? 'Unknown account'}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* APPEARANCE */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>APPEARANCE</Text>
+        <View style={styles.tabToggle}>
+          {APPEARANCE_OPTIONS.map(option => {
+            const selected = preference === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => setPreference(option.value)}
+                style={[styles.tabButton, selected && styles.tabButtonActive]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+              >
+                <Text style={[styles.tabButtonText, selected && styles.tabButtonTextActive]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* NOTIFICATIONS */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Weather alerts</Text>
+              <Text style={styles.rowCaption}>Get notified when NWS issues an alert for your locations</Text>
+            </View>
+            <Switch
+              value={settings.enabled}
+              onValueChange={setEnabled}
+              accessibilityLabel="Weather alerts"
+              {...switchColors}
+            />
+          </View>
+        </View>
+      </View>
+
+      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.sectionLabel}>NOTIFY ME FOR</Text>
+        <View style={styles.tabToggle}>
+          {SEVERITY_OPTIONS.map(option => {
+            const selected = settings.minimumSeverity === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => setMinimumSeverity(option.value)}
+                style={[styles.tabButton, styles.severityButton, selected && styles.tabButtonActive]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected, disabled: notificationsOff }}
+              >
+                <View style={[styles.dot, { backgroundColor: colors.severity[option.value] }]} />
+                <Text style={[styles.tabButtonText, selected && styles.tabButtonTextActive]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.sectionCaption}>
+          You’ll be notified for {describeSeverities(settings.minimumSeverity)}.
+        </Text>
+      </View>
+
+      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.sectionLabel}>SEND ALERTS BY</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Push notification</Text>
+            <Switch
+              value={settings.channels.push}
+              onValueChange={on => setChannel('push', on)}
+              disabled={notificationsOff}
+              accessibilityLabel="Push notifications"
+              {...switchColors}
+            />
+          </View>
+          <View style={[styles.row, styles.rowDivider]}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Email</Text>
+              {!!user?.email && <Text style={styles.rowCaption} numberOfLines={1}>{user.email}</Text>}
+            </View>
+            <Switch
+              value={settings.channels.email}
+              onValueChange={on => setChannel('email', on)}
+              disabled={notificationsOff}
+              accessibilityLabel="Email notifications"
+              {...switchColors}
+            />
+          </View>
+        </View>
+        {!settings.channels.push && !settings.channels.email && (
+          <Text style={[styles.sectionCaption, styles.warningCaption]}>
+            Turn on at least one to receive alerts.
+          </Text>
+        )}
+      </View>
+
+      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.sectionLabel}>LOCATIONS</Text>
+        <View style={styles.card}>
+          {MOCK_LOCATIONS.map((location, index) => (
+            <View key={location.id} style={[styles.row, index > 0 && styles.rowDivider]}>
+              <Text style={styles.rowLabel}>{location.city}, {location.state}</Text>
+              <Switch
+                value={isLocationEnabled(location)}
+                onValueChange={on => setLocationEnabled(location.id, on)}
+                disabled={notificationsOff}
+                accessibilityLabel={`Alerts for ${location.city}`}
+                {...switchColors}
+              />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* ABOUT */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>ABOUT</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Version</Text>
+            <Text style={styles.rowValue}>{appVersion}</Text>
+          </View>
+          <View style={[styles.row, styles.rowDivider]}>
+            <Text style={styles.rowCaption}>Forecasts and alerts from the National Weather Service (weather.gov)</Text>
+          </View>
+        </View>
+      </View>
+
+      <Pressable
+        onPress={handleSignOut}
+        style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.signOutText}>Sign out</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const makeStyles = (colors: ThemeColors) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  backButton: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  backButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  title: { ...typography.h1, color: colors.text },
+  section: { gap: spacing.sm },
+  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
+  sectionCaption: { ...typography.caption, color: colors.textMuted },
+  warningCaption: { color: colors.severity.severe },
+  disabled: { opacity: 0.45 },
+  card: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: 12,
+    minHeight: 48,
+  },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { ...typography.body, color: colors.text },
+  rowValue: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
+  rowCaption: { ...typography.caption, color: colors.textMuted },
+  tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 20, padding: 3, gap: 2 },
+  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 17 },
+  severityButton: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  tabButtonActive: { backgroundColor: colors.surface },
+  tabButtonText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  tabButtonTextActive: { color: colors.text },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  signOutButton: {
+    borderWidth: 1,
+    borderColor: colors.severity.extreme,
+    borderRadius: radius.sm,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  pressed: { opacity: 0.7 },
+  signOutText: { ...typography.body, fontWeight: '700', color: colors.severity.extreme },
+});

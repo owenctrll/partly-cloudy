@@ -3,6 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DetailScreen } from '../screens/DetailScreen';
+import { SettingsScreen } from '../screens/SettingsScreen';
 import { useTheme } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert } from '../types';
 
@@ -11,6 +12,7 @@ export type RootStackParamList = {
     // alert: the location's top live alert, passed from the dashboard so
     // the detail screen doesn't refetch it.
     LocationDetail: { location: SavedLocation; alert?: WeatherAlert };
+    Settings: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -19,7 +21,7 @@ export function AppNavigator() {
     const { colors } = useTheme();
     return (
         <NavigationContainer>
-            {/* Both screens draw their own title + back button (approved
+            {/* Screens draw their own title + back button (approved
                 designs), so the native header is hidden. */}
             <Stack.Navigator
                 screenOptions={{
@@ -29,6 +31,7 @@ export function AppNavigator() {
             >
                 <Stack.Screen name="Dashboard" component={DashboardScreen} />
                 <Stack.Screen name="LocationDetail" component={DetailScreen} />
+                <Stack.Screen name="Settings" component={SettingsScreen} />
             </Stack.Navigator>
         </NavigationContainer>
     );
