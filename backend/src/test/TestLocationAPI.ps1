@@ -71,7 +71,12 @@ function Send-Request {
     }
 }
 
-$apiKey = Read-Host 'Firebase Web API key (google-services.json current_key)'
+# Automatically retrieve the Firebase Web API key.
+$googleServicesPath = Join-Path $PSScriptRoot '..\..\..\mobile\android\app\google-services.json'
+
+$googleServices = Get-Content $googleServicesPath -Raw | ConvertFrom-Json
+
+$apiKey = $googleServices.client[0].api_key[0].current_key
 $email = Read-Host 'Firebase test account email'
 $securePassword = Read-Host 'Firebase test account password' -AsSecureString
 $credential = [System.Net.NetworkCredential]::new('', $securePassword)
@@ -174,6 +179,58 @@ try {
             catch { Write-Host "GET all after POST parsing error: $($_.Exception.Message)" }
         }
         Record-Test 'GET all includes created location' $listed "HTTP $($afterCreate.Status), expected new location ID"
+
+
+        # Update the existing saved location.
+        $updatedPayload = @{
+            cityName = 'Tulsa'
+            stateName = 'OK'
+            placeId = 'updated-test-place-id'
+            latitude = 36.154
+            longitude = -95.993
+        } | ConvertTo-Json
+
+        $put = Send-Request PUT "/api/locations/$locationId" $headers $updatedPayload
+
+        $putValid = $false
+        if ($put.Status -eq 200) {
+            try {
+                $updated = $put.Body | ConvertFrom-Json
+                $putValid = (
+                    $updated.updated -eq $true -and
+                    $updated.locationId -eq $locationId
+                )
+            }
+            catch {
+                Write-Host "PUT JSON parsing error: $($_.Exception.Message)"
+            }
+        }
+
+        Record-Test 'PUT update location' $putValid "HTTP $($put.Status), expected updated=true and matching locationId"
+
+        # Retrieve the location again to verify the changes were saved.
+        $afterUpdate = Send-Request GET "/api/locations/$locationId" $headers
+
+        $updateSaved = $false
+        if ($afterUpdate.Status -eq 200) {
+            try {
+                $updatedLocation = $afterUpdate.Body | ConvertFrom-Json
+                $updateSaved = (
+                    $updatedLocation.id -eq $locationId -and
+                    $updatedLocation.cityName -eq 'Tulsa' -and
+                    $updatedLocation.stateName -eq 'OK' -and
+                    $updatedLocation.placeId -eq 'updated-test-place-id' -and
+                    [double]$updatedLocation.latitude -eq 36.154 -and
+                    [double]$updatedLocation.longitude -eq -95.993
+                )
+            }
+            catch {
+                Write-Host "GET updated location parsing error: $($_.Exception.Message)"
+            }
+        }
+
+        Record-Test 'GET confirms updated location' $updateSaved "HTTP $($afterUpdate.Status), expected updated Tulsa location"
+
 
         $delete = Send-Request DELETE "/api/locations/$locationId" $headers
         Record-Test 'DELETE created location' ($delete.Status -eq 204) "HTTP $($delete.Status), expected 204"

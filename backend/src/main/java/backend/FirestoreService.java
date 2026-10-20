@@ -172,18 +172,18 @@ public Map<String, Object> getLocation(String uid, String locationId) throws Exc
                 .document(uid)
                 .collection("locations")
                 .document(locationId)
-                .get(); 
-        DocumentSnapshot document = future.get();     
-        
+                .get();
+        DocumentSnapshot document = future.get();
+
         if(!document.exists()) {
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Location not found"
                 );
         }
-        Map<String,Object> locationData = 
+        Map<String,Object> locationData =
                 new HashMap<>(document.getData());
-        
+
         locationData.put("id",document.getId());
         return locationData;
 }
@@ -204,6 +204,30 @@ public void deleteLocation(String uid, String locationId) throws Exception {
                 );
         }
         locationReference.delete().get();
+}
+
+public void updateLocation(
+        String uid, String locationId, String placeId, String cityName, String stateName, double latitude, double longitude
+        ) throws Exception {
+        var locationReference = firestore
+                .collection("users").document(uid)
+                .collection("locations").document(locationId);
+
+                DocumentSnapshot document = locationReference.get().get();
+
+                if(!document.exists()) {
+                        throw new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "Location not found");
+                }
+
+                Map<String, Object> locationData = new HashMap<>();
+                locationData.put("placeId", placeId);
+                locationData.put("cityName", cityName);
+                locationData.put("stateName", stateName);
+                locationData.put("latitude", latitude);
+                locationData.put("longitude", longitude);
+
+                        locationReference.update(locationData).get();
 }
 
         // Updates the email and display name on an existing user document.
@@ -228,4 +252,5 @@ public void deleteUser(String uid) throws Exception {
 
     userReference.delete().get();
 }
+
 }

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -156,7 +157,7 @@ public class LocationController {
     }
 
     // GET all locations for the requesting user
-    @GetMapping 
+    @GetMapping
     public List<Map<String, Object>> getLocations(
         @RequestHeader(value="Authorization", required=false)
         String authorizationHeader
@@ -171,7 +172,7 @@ public class LocationController {
             );
     }
     }
-    
+
     @GetMapping("/{locationId}")
     public Map<String, Object> getLocation(
         @RequestHeader(value = "Authorization", required = false)
@@ -192,6 +193,76 @@ public class LocationController {
         }
     }
 
+@PutMapping("/{locationId}")
+    public Map<String, Object> updateLocation(
+        @RequestHeader(value = "Authorization", required = false)
+        String authorizationHeader,
+        @PathVariable String locationId,
+        @RequestBody Map<String, Object> requestBody
+    ) {
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+            // Get the updated location information from the request body.
+            String placeId = (String) requestBody.get("placeId");
+            String cityName = (String) requestBody.get("cityName");
+            String stateName = (String) requestBody.get("stateName");
+            Object latitudeObject = requestBody.get("latitude");
+            Object longitudeObject = requestBody.get("longitude");
+
+            // Make sure all required fields were provided.
+            if (placeId == null ||
+                    cityName == null ||
+                    stateName == null ||
+                    latitudeObject == null ||
+                    longitudeObject == null) {
+
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Place ID, city, state, latitude, and longitude are required"
+                );
+            }
+
+            // Convert latitude and longitude to doubles.
+            if (!(latitudeObject instanceof Number) ||
+                    !(longitudeObject instanceof Number)) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Latitude and longitude must be numbers"
+                );
+            }
+
+            double latitude = ((Number) latitudeObject).doubleValue();
+            double longitude = ((Number) longitudeObject).doubleValue();
+
+            // Update the location in Firestore.
+            firestoreService.updateLocation(
+                uid,
+                locationId,
+                placeId,
+                cityName,
+                stateName,
+                latitude,
+                longitude
+            );
+
+            // Return a success response.
+            return Map.of(
+                "updated", true,
+                "locationId", locationId,
+                "message", "Location updated successfully"
+            );
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not update location"
+            );
+        }
+    }
 
     private String verifyToken(String authorizationHeader){
         if(authorizationHeader == null){
@@ -218,7 +289,7 @@ public class LocationController {
         try {
             FirebaseToken decodedToken =
                 FirebaseAuth.getInstance().verifyIdToken(idToken);
-            
+
             return decodedToken.getUid();
         } catch(FirebaseAuthException exception){
             throw new ResponseStatusException(
