@@ -8,10 +8,11 @@ import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
-import { MOCK_LOCATIONS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
+import { MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
 import { fetchTopAlerts } from '../services/weather';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { SavedLocation, WeatherAlert } from '../types';
+import { getIdToken } from '../services/auth';
 
 // SPRINT 2: navigation wired via React Navigation (was a manual state swap
 // in App.tsx last sprint — that broke the Android hardware back button,
@@ -31,11 +32,45 @@ export function DashboardScreen() {
   const { scheme, toggleScheme } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<DashboardNavProp>();
-  const [locations] = useState(MOCK_LOCATIONS);
+  const [locations, setLocations] = useState<SavedLocation[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [locationsError, setLocationsError] = useState<string | null>(null);
+
+  const loadLocations = useCallback(async () => {
+    try {
+      const token = await getIdToken();
+
+      const response = await fetch('http://10.0.2.2:8080/api/locations', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to load locations (${response.status})`);
+      }
+
+      const data = await response.json();
+
+      const savedLocations: SavedLocation[] = data.map((location: any) => ({
+        id: location.locationId,
+        city: location.cityName,
+        state: location.stateName,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        notificationsEnabled: true,
+      }));
+
+      setLocations(savedLocations);
+      setLocationsError(null);
+    } catch (error) {
+      console.error('Error loading locations:', error);
+      setLocationsError('Could not load saved locations. Pull down to retry.');
+    }
+  }, []);
 
   const loadAlerts = useCallback(async () => {
     const result = await fetchTopAlerts(locations);
@@ -44,13 +79,26 @@ export function DashboardScreen() {
   }, [locations]);
 
   useEffect(() => {
+    loadLocations();
+  }, [loadLocations]);
+
+  useEffect(() => {
+    if (locations.length === 0) {
+      setAlerts({});
+      setFailedCount(0);
+      return;
+    }
+
     loadAlerts();
-  }, [loadAlerts]);
+  }, [loadAlerts, locations.length]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await loadAlerts();
-    setRefreshing(false);
+    try {
+      await loadLocations();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const sortedLocations = useMemo(() => {
@@ -114,6 +162,12 @@ export function DashboardScreen() {
         alertCount={topAlertEntry?.count ?? 0}
         onPress={openDetail}
       />
+
+      {locationsError && (
+        <Text style={styles.alertLoadError}>
+          {locationsError}
+        </Text>
+      )}
 
       {failedCount > 0 && (
         <Text style={styles.alertLoadError}>

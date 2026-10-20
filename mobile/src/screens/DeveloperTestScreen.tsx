@@ -5,11 +5,9 @@ import {
   getIdToken,
   signOut,
 } from '../services/auth';
-import { ScreenStackHeaderBackButtonImage } from 'react-native-screens';
 
 export const DeveloperTestScreen = () => {
   const [message, setMessage] = useState('');
-  const [testLocationId, setTestLocationId] = useState<string | null>(null);
   const [locationIdInput, setLocationIdInput] = useState('');
 
   const handleGetToken = async () => {
@@ -118,8 +116,6 @@ export const DeveloperTestScreen = () => {
         return;
       }
 
-      setTestLocationId(responseData.locationId);
-
       setMessage(
         `Test location created successfully.\nLocation ID: ${responseData.locationId}`,
       );
@@ -164,13 +160,16 @@ export const DeveloperTestScreen = () => {
     // Stop if the test location is not in Firestore.
     if (!testLocation) {
       setMessage('No test location exists in Firestore. Nothing was deleted.');
-      setTestLocationId(null);
+      return;
+    }
+    if (!testLocation.locationId) {
+      setMessage('Test location was found, but its locationId is missing.');
       return;
     }
 
     // Delete the matching location using its Firestore document ID.
     const deleteResponse = await fetch(
-      `http://10.0.2.2:8080/api/locations/${encodeURIComponent(testLocation.id)}`,
+      `http://10.0.2.2:8080/api/locations/${encodeURIComponent(testLocation.locationId)}`,
       {
         method: 'DELETE',
         headers: {
@@ -187,7 +186,6 @@ export const DeveloperTestScreen = () => {
       return;
     }
 
-    setTestLocationId(null);
     setMessage('Test location deleted successfully.');
   } catch (error) {
     setMessage(`Could not delete test location: ${String(error)}`);
