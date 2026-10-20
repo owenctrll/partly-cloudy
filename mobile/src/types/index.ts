@@ -28,6 +28,17 @@ export interface WeatherSnapshot {
 
 export type AlertSeverity = 'extreme' | 'severe' | 'moderate' | 'minor';
 
+// What the user wants to be notified about. Saved on-device for now
+// (settings/NotificationSettingsContext.tsx) — no backend endpoint yet.
+export interface NotificationSettings {
+  enabled: boolean; // master switch; off means nothing below applies
+  minimumSeverity: AlertSeverity; // notify at this severity and above
+  channels: Record<NotificationChannel, boolean>;
+  // Per-location choices keyed by SavedLocation.id. A location with no
+  // entry falls back to its own notificationsEnabled.
+  locations: Record<string, boolean>;
+}
+
 // One chunk of an NWS alert description, e.g. label 'WHAT' + text, or a
 // label with a list of items. Unlabeled sections are plain paragraphs.
 // Built by utils/alertText.ts.

@@ -80,7 +80,11 @@ export function DashboardScreen() {
 
   return (
     <View style={styles.container}>
-      <SideMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
+      <SideMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onOpenSettings={() => navigation.navigate('Settings')}
+      />
 
       <View style={styles.headerRow}>
         <Pressable
