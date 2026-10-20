@@ -129,64 +129,64 @@ public class FirestoreService {
         return locationId;
     }
 
-    // Retrieves all locations belonging to a specific user.
-public List<Map<String, Object>> getLocations(
+        // Retrieves all locations belonging to a specific user.
+        public List<Map<String, Object>> getLocations(
                 String uid
-) throws Exception {
+        ) throws Exception {
 
-        // Get all documents inside the user's locations collection.
-        ApiFuture<QuerySnapshot> future = firestore
-                .collection("users")
-                .document(uid)
-                .collection("locations")
-                .get();
+                // Get all documents inside the user's locations collection.
+                ApiFuture<QuerySnapshot> future = firestore
+                        .collection("users")
+                        .document(uid)
+                        .collection("locations")
+                        .get();
 
-        // Wait for Firestore to return the results.
-        QuerySnapshot querySnapshot = future.get();
+                // Wait for Firestore to return the results.
+                QuerySnapshot querySnapshot = future.get();
 
-        // Create a list to hold the locations.
-        List<Map<String, Object>> locations = new ArrayList<>();
+                // Create a list to hold the locations.
+                List<Map<String, Object>> locations = new ArrayList<>();
 
-        // Go through each location document.
-        for (DocumentSnapshot document : querySnapshot.getDocuments()) {
+                // Go through each location document.
+                for (DocumentSnapshot document : querySnapshot.getDocuments()) {
 
-                // Copy the document's stored fields.
-                Map<String, Object> locationData =
-                        new HashMap<>(document.getData());
+                        // Copy the document's stored fields.
+                        Map<String, Object> locationData =
+                                new HashMap<>(document.getData());
 
-                // Add the Firestore document ID.
-                locationData.put("id", document.getId());
+                        // Add the Firestore document ID.
+                        locationData.put("locationId", document.getId());
 
-                // Add the location to the list.
-                locations.add(locationData);
-        }
+                        // Add the location to the list.
+                        locations.add(locationData);
+                }
 
-// Return all of the user's locations.
-return locations;
+                // Return all of the user's locations.
+                return locations;
         }
 
         // retrieve a saved location given the locatinoId by a verified user.
-public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
-        ApiFuture<DocumentSnapshot> future = firestore
-                .collection("users")
-                .document(uid)
-                .collection("locations")
-                .document(locationId)
-                .get(); 
-        DocumentSnapshot document = future.get();     
+        public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
+                ApiFuture<DocumentSnapshot> future = firestore
+                                .collection("users")
+                        .document(uid)
+                        .collection("locations")
+                        .document(locationId)
+                        .get(); 
+                DocumentSnapshot document = future.get();     
         
-        if(!document.exists()) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Location not found"
-                );
+                if(!document.exists()) {
+                        throw new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Location not found"
+                        );
+                }
+                Map<String,Object> locationData = 
+                        new HashMap<>(document.getData());
+        
+                locationData.put("locationId",document.getId());
+                return locationData;
         }
-        Map<String,Object> locationData = 
-                new HashMap<>(document.getData());
-        
-        locationData.put("id",document.getId());
-        return locationData;
-}
 
 // delete one location given locationId requested by a verified user.
 public void deleteLocation(String uid, String locationId) throws Exception {
