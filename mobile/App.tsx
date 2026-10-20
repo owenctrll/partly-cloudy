@@ -26,10 +26,11 @@ import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 // Normal application navigation.
 import {AppNavigator} from './src/navigation/AppNavigator';
 import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
+import {NotificationSettingsProvider} from './src/settings/NotificationSettingsContext';
 
 // Set to true while testing Firebase/backend functionality.
 // Set to false to use the normal application navigation.
-const SHOW_DEVELOPER_TESTS = true;
+const SHOW_DEVELOPER_TESTS = false;
 
 function AppContent() {
   const {colors, scheme} = useTheme();
@@ -99,7 +100,9 @@ function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <AppContent />
+        <NotificationSettingsProvider>
+          <AppContent />
+        </NotificationSettingsProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

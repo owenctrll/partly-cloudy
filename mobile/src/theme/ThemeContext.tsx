@@ -1,10 +1,10 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { darkColors, lightColors, ThemeColors } from '../constants/theme';
+import { loadJSON, saveJSON, STORAGE_KEYS } from '../services/storage';
 
 // 'system' follows the phone's dark/light setting. Choosing a mode in the
-// app overrides it for the current session only — persisting the choice
-// needs a storage package (e.g. AsyncStorage), not added yet.
+// app overrides it, and the choice is saved on the device.
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ColorScheme = 'light' | 'dark';
 
@@ -20,7 +20,18 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemScheme = useColorScheme();
-  const [preference, setPreference] = useState<ThemePreference>('system');
+  const [preference, setPreferenceState] = useState<ThemePreference>('system');
+
+  useEffect(() => {
+    loadJSON<ThemePreference>(STORAGE_KEYS.themePreference).then(stored => {
+      if (stored === 'system' || stored === 'light' || stored === 'dark') setPreferenceState(stored);
+    });
+  }, []);
+
+  const setPreference = useCallback((next: ThemePreference) => {
+    setPreferenceState(next);
+    saveJSON(STORAGE_KEYS.themePreference, next);
+  }, []);
 
   // Dark is the original design, so it's the fallback when the system
   // doesn't report a scheme.
@@ -35,7 +46,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setPreference,
       toggleScheme: () => setPreference(scheme === 'light' ? 'dark' : 'light'),
     }),
-    [scheme, preference],
+    [scheme, preference, setPreference],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
