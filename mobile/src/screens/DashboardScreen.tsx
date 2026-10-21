@@ -10,6 +10,7 @@ import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
 import { MOCK_LOCATIONS } from '../mocks/dashboardMockData';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
+import { restoreDefaultLocations } from '../services/locations';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
@@ -64,9 +65,27 @@ export function DashboardScreen() {
     }
   }, [removedLocationId, navigation]);
 
-  // TEMP (testing delete): brings back removed mock locations. Remove once
-  // locations load from the backend.
-  const handleResetLocations = () => setLocations(MOCK_LOCATIONS);
+  // TEMP (testing delete, until location search can add cities): re-adds
+  // the four default locations in the backend, then shows them again.
+  // Shown whenever one of them is missing from the list.
+  const defaultsMissing = MOCK_LOCATIONS.some(
+    def => !locations.some(loc => loc.city === def.city && loc.state === def.state),
+  );
+  const [resetting, setResetting] = useState(false);
+  const handleResetLocations = async () => {
+    setResetting(true);
+    try {
+      await restoreDefaultLocations();
+      // Locations here are still the mock list. Once the dashboard loads
+      // them from GET /api/locations, reload from the backend instead.
+      setLocations(MOCK_LOCATIONS);
+    } catch (e) {
+      console.warn('Couldn’t restore default locations', e);
+      Alert.alert('Couldn’t reset locations', 'Make sure you’re signed in and the backend is running.');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   useEffect(() => {
     loadAlerts();
@@ -163,14 +182,17 @@ export function DashboardScreen() {
         </Text>
       </View>
 
-      {__DEV__ && locations.length < MOCK_LOCATIONS.length && (
+      {__DEV__ && defaultsMissing && (
         <Pressable
           onPress={handleResetLocations}
+          disabled={resetting}
           style={({ pressed }) => [styles.resetButton, pressed && styles.themeTogglePressed]}
           accessibilityRole="button"
           accessibilityLabel="Reset locations"
         >
-          <Text style={styles.resetButtonText}>Reset locations (dev only)</Text>
+          <Text style={styles.resetButtonText}>
+            {resetting ? 'Resetting…' : 'Reset locations (dev only)'}
+          </Text>
         </Pressable>
       )}
 
