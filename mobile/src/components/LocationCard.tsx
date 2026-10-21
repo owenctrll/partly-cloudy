@@ -8,10 +8,11 @@ interface Props {
   location: SavedLocation;
   snapshot?: WeatherSnapshot;
   activeAlert?: WeatherAlert;
+  weatherLoading?: boolean; // first load still in flight
   onPress: () => void;
 }
 
-export function LocationCard({ location, snapshot, activeAlert, onPress }: Props) {
+export function LocationCard({ location, snapshot, activeAlert, weatherLoading, onPress }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
@@ -42,7 +43,7 @@ export function LocationCard({ location, snapshot, activeAlert, onPress }: Props
       {snapshot ? (
         <Text style={styles.forecastText}>{snapshot.shortForecast}</Text>
       ) : (
-        <Text style={styles.mutedText}>Weather unavailable</Text>
+        <Text style={styles.mutedText}>{weatherLoading ? 'Loading weather…' : 'Weather unavailable'}</Text>
       )}
 
       {activeAlert && (

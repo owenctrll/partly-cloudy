@@ -8,19 +8,18 @@ import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
-import { MOCK_LOCATIONS, MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
-import { fetchTopAlerts } from '../services/weather';
+import { MOCK_LOCATIONS } from '../mocks/dashboardMockData';
+import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { SavedLocation, WeatherAlert } from '../types';
+import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
 // SPRINT 2: navigation wired via React Navigation (was a manual state swap
 // in App.tsx last sprint — that broke the Android hardware back button,
 // this doesn't).
 //
-// Alerts are live from NWS via the backend (services/weather.ts), loaded on
-// mount and on pull-to-refresh. Locations (the four defaults) and the
-// temp/wind/forecast snapshot are still mock — see
-// src/mocks/dashboardMockData.ts.
+// Alerts and weather are live from NWS via the backend (services/weather.ts),
+// loaded on mount and on pull-to-refresh. Locations (the four defaults) are
+// still mock — see src/mocks/dashboardMockData.ts.
 //
 // STILL OPEN: 5+ saved locations — long scroll vs. collapsing no-alert
 // cities. Sorting below works either way.
@@ -35,6 +34,9 @@ export function DashboardScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
+  const [weather, setWeather] = useState<Record<string, LocationWeather>>({});
+  const [weatherFailedCount, setWeatherFailedCount] = useState(0);
+  const [weatherLoading, setWeatherLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadAlerts = useCallback(async () => {
@@ -43,13 +45,21 @@ export function DashboardScreen() {
     setFailedCount(result.failedCount);
   }, [locations]);
 
+  const loadWeather = useCallback(async () => {
+    const result = await fetchAllWeather(locations);
+    setWeather(result.weather);
+    setWeatherFailedCount(result.failedCount);
+    setWeatherLoading(false);
+  }, [locations]);
+
   useEffect(() => {
     loadAlerts();
-  }, [loadAlerts]);
+    loadWeather();
+  }, [loadAlerts, loadWeather]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await loadAlerts();
+    await Promise.all([loadAlerts(), loadWeather()]);
     setRefreshing(false);
   };
 
@@ -69,7 +79,7 @@ export function DashboardScreen() {
   }, [sortedLocations, alerts]);
 
   const openDetail = (location: SavedLocation) =>
-    navigation.navigate('LocationDetail', { location, alert: alerts[location.id] });
+    navigation.navigate('LocationDetail', { location, alert: alerts[location.id], weather: weather[location.id] });
 
   const handleAddLocationPress = () => {
     Alert.alert(
@@ -123,6 +133,14 @@ export function DashboardScreen() {
         </Text>
       )}
 
+      {weatherFailedCount > 0 && (
+        <Text style={styles.alertLoadError}>
+          {weatherFailedCount === locations.length
+            ? 'Couldn’t load weather. Pull down to retry.'
+            : `Couldn’t load weather for ${weatherFailedCount} location${weatherFailedCount === 1 ? '' : 's'}. Pull down to retry.`}
+        </Text>
+      )}
+
       <View style={styles.searchPlaceholder}>
         <Text onPress={handleAddLocationPress} style={styles.searchPlaceholderText}>
           + Search a US city to add (Sprint 3)
@@ -143,7 +161,8 @@ export function DashboardScreen() {
         renderItem={({ item }) => (
           <LocationCard
             location={item}
-            snapshot={MOCK_SNAPSHOTS[item.id]}
+            snapshot={weather[item.id]?.snapshot}
+            weatherLoading={weatherLoading}
             activeAlert={alerts[item.id]}
             onPress={() => openDetail(item)}
           />

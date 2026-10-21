@@ -1,29 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
-import {
-    MOCK_CONDITION_STATS,
-    MOCK_HOURLY_FORECAST,
-    MOCK_DAILY_FORECAST,
-    MOCK_ALERT_HISTORY,
-} from '../mocks/locationDetailMockData';
+import { MOCK_ALERT_HISTORY } from '../mocks/locationDetailMockData';
+import { fetchWeather } from '../services/weather';
+import type { LocationWeather } from '../types';
 
-// SPRINT 2: reached from the dashboard via React Navigation. City, current
-// temp/forecast come from the tapped location (same mock data the dashboard
-// uses); the active alert is the live one the dashboard passes in. Stats, hourly/daily forecast and alert
-// history are still the Stillwater, OK mock scenario for every location until
-// live NWS data is wired. Icons deferred (no react-native-svg yet); weather
-// conditions shown as plain text labels for now.
+// Reached from the dashboard via React Navigation. The active alert and
+// weather (current conditions, hourly and 7-day forecasts) are the live ones
+// the dashboard passes in; if the dashboard didn't have weather yet, it's
+// fetched here. Alert history is still the Stillwater, OK mock scenario —
+// no backend endpoint for past alerts. Icons deferred (no react-native-svg
+// yet); weather conditions shown as plain text labels for now.
 
 const CONDITION_LABELS: Record<string, string> = {
     sun: 'Sun',
     cloud: 'Cloud',
     rain: 'Rain',
     storm: 'Storm',
+    snow: 'Snow',
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
@@ -31,13 +28,43 @@ type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
 const formatTime = (iso: string) =>
     new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+// fetchedAt is the station's observation time, not when the app fetched it.
+const formatObservedAgo = (iso: string) => {
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (minutes < 1) return 'Observed just now';
+    if (minutes < 60) return `Observed ${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    return `Observed ${hours} hr${hours === 1 ? '' : 's'} ago`;
+};
+
 export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme();
     const styles = useThemedStyles(makeStyles);
     const { location, alert } = route.params;
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
+    const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);
+    const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'failed'>(
+        route.params.weather ? 'ready' : 'loading',
+    );
 
-    const snapshot = MOCK_SNAPSHOTS[location.id];
+    useEffect(() => {
+        if (route.params.weather) return;
+        let cancelled = false;
+        fetchWeather(location)
+            .then(result => {
+                if (cancelled) return;
+                setWeather(result);
+                setWeatherStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setWeatherStatus('failed');
+            });
+        return () => { cancelled = true; };
+    }, [location, route.params.weather]);
+
+    const snapshot = weather?.snapshot;
+    const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
 
     return (
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -49,7 +76,7 @@ export function DetailScreen({ navigation, route }: Props) {
 
             <View style={styles.titleBlock}>
                 <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
-                <Text style={styles.mutedCaption}>Updated 2 minutes ago</Text>
+                {snapshot && <Text style={styles.mutedCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>}
             </View>
 
             {alert && (
@@ -84,10 +111,10 @@ export function DetailScreen({ navigation, route }: Props) {
             <View style={styles.heroCard}>
                 <View style={styles.heroTopRow}>
                     <Text style={styles.tempText}>{snapshot ? `${snapshot.temperatureF}°` : '--'}</Text>
-                    <Text style={styles.heroForecastText}>{snapshot?.shortForecast ?? 'No data'}</Text>
+                    <Text style={styles.heroForecastText}>{snapshot?.shortForecast ?? weatherMessage}</Text>
                 </View>
                 <View style={styles.statsGrid}>
-                    {MOCK_CONDITION_STATS.map(stat => (
+                    {weather?.stats.map(stat => (
                         <View key={stat.label} style={styles.statChip}>
                             <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
                             <Text style={styles.statValue}>{stat.value}</Text>
@@ -115,10 +142,12 @@ export function DetailScreen({ navigation, route }: Props) {
                     </View>
                 </View>
 
-                {forecastView === 'hourly' ? (
+                {!weather ? (
+                    <Text style={styles.mutedSmall}>{weatherMessage}</Text>
+                ) : forecastView === 'hourly' ? (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        {MOCK_HOURLY_FORECAST.map(hour => (
-                            <View key={hour.label} style={styles.hourCard}>
+                        {weather.hourly.map((hour, i) => (
+                            <View key={i} style={styles.hourCard}>
                                 <Text style={styles.hourLabel}>{hour.label}</Text>
                                 <Text style={styles.conditionLabel}>{CONDITION_LABELS[hour.condition]}</Text>
                                 <Text style={styles.hourTemp}>{hour.temperatureF}°</Text>
@@ -128,14 +157,14 @@ export function DetailScreen({ navigation, route }: Props) {
                     </ScrollView>
                 ) : (
                     <View>
-                        {MOCK_DAILY_FORECAST.map(day => (
-                            <View key={day.label} style={styles.dayRow}>
+                        {weather.daily.map((day, i) => (
+                            <View key={i} style={styles.dayRow}>
                                 <Text style={styles.dayLabel}>{day.label}</Text>
                                 <Text style={styles.conditionLabel}>{CONDITION_LABELS[day.condition]}</Text>
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
                                 <Text style={styles.dayTemps}>
-                                    <Text style={styles.dayHi}>{day.highF}°</Text>{' '}
-                                    <Text style={styles.mutedSmall}>{day.lowF}°</Text>
+                                    <Text style={styles.dayHi}>{day.highF}°</Text>
+                                    {day.lowF !== undefined && <Text style={styles.mutedSmall}> {day.lowF}°</Text>}
                                 </Text>
                             </View>
                         ))}

@@ -59,7 +59,7 @@ export interface WeatherAlert {
   expires: string;
 }
 
-export type WeatherCondition = 'sun' | 'cloud' | 'rain' | 'storm';
+export type WeatherCondition = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
@@ -71,13 +71,13 @@ export interface HourlyForecast {
 export interface DailyForecast {
   label: string; // e.g. 'Today', 'Tue'
   highF: number;
-  lowF: number;
+  lowF?: number; // the backend only returns daytime periods, so no lows yet
   precipitationChance: number;
   condition: WeatherCondition;
 }
 
 export interface ConditionStat {
-  label: string; // e.g. 'Humidity', 'UV index'
+  label: string; // e.g. 'Humidity', 'Dew point'
   value: string; // pre-formatted display string, e.g. '64%'
 }
 
@@ -86,4 +86,13 @@ export interface AlertHistoryEntry {
   headline: string;
   severity: AlertSeverity;
   dateRangeLabel: string; // pre-formatted, e.g. 'Expired Sep 15 — 6:40 PM'
+}
+
+// Everything the dashboard card and detail screen show for one location,
+// built from GET /api/weather/current by services/weather.ts.
+export interface LocationWeather {
+  snapshot: WeatherSnapshot;
+  stats: ConditionStat[];
+  hourly: HourlyForecast[];
+  daily: DailyForecast[];
 }
