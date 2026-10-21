@@ -253,4 +253,63 @@ public void deleteUser(String uid) throws Exception {
     userReference.delete().get();
 }
 
+// Retrieves notification settings for a user.
+public Map<String, Object> getNotificationSettings(String uid) throws Exception {
+
+    // Get the user's Firestore document.
+    DocumentSnapshot user = getUser(uid);
+
+    if (!user.exists()) {
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found"
+        );
+    }
+
+    // Retrieve the notification settings stored in the user document.
+    Map<String, Object> settings = user.getData() == null
+            ? null
+            : (Map<String, Object>) user.getData().get("notificationSettings");
+
+    // If the user has no saved settings, return the defaults.
+    if (settings == null) {
+        settings = new HashMap<>();
+
+        settings.put("enabled", true);
+        settings.put("minimumSeverity", "severe");
+
+        Map<String, Object> channels = new HashMap<>();
+        channels.put("push", true);
+        channels.put("email", false);
+
+        settings.put("channels", channels);
+        settings.put("locations", new HashMap<String, Boolean>());
+    }
+
+    return settings;
+}
+
+// Updates notification settings for a user.
+public void updateNotificationSettings(
+        String uid,
+        Map<String, Object> settings
+) throws Exception {
+
+    // Get the user's Firestore document.
+    DocumentSnapshot user = getUser(uid);
+
+    if (!user.exists()) {
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found"
+        );
+    }
+
+    // Update only the notificationSettings field.
+    firestore.collection("users")
+            .document(uid)
+            .update("notificationSettings", settings)
+            .get();
+}
+
 }
