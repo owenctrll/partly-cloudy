@@ -20,6 +20,12 @@ public class CurrentWeather {
     // Time the observation was recorded
     private String observationTime;
 
+    // Atmospheric pressure in hPa
+    private Double pressure;
+
+    // Dew point temperature in degrees Celsius
+    private Double dewPoint;
+
     public CurrentWeather() {
     }
 
@@ -69,5 +75,21 @@ public class CurrentWeather {
 
     public void setObservationTime(String observationTime) {
         this.observationTime = observationTime;
+    }
+
+    public Double getPressure() {
+        return pressure;
+    }
+
+    public void setPressure(Double pressure) {
+        this.pressure = pressure;
+    }
+
+    public Double getDewPoint() {
+        return dewPoint;
+    }
+
+    public void setDewPoint(Double dewPoint) {
+        this.dewPoint = dewPoint;
     }
 }

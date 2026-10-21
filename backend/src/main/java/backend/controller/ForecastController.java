@@ -4,7 +4,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import backend.model.CurrentWeather;
+import backend.model.WeatherResponse;
 import backend.service.ForecastService;
 
 @RestController
@@ -18,7 +18,7 @@ public class ForecastController {
 
     // Return current weather conditions for the requested coordinates
     @GetMapping("/api/weather/current")
-    public CurrentWeather getCurrentWeather(
+    public WeatherResponse getCurrentWeather(
             @RequestParam double lat,
             @RequestParam double lon) {
 

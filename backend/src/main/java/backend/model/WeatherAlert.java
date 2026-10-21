@@ -19,7 +19,7 @@ public class WeatherAlert {
     public WeatherAlert() {
     }
 
-    public WeatherAlert(
+    /*public WeatherAlert(
             String event,
             String severity,
             String urgency,
@@ -45,7 +45,7 @@ public class WeatherAlert {
         this.expires = expires;
         this.id = id;
         this.senderName = senderName;
-    }
+    }*/
 
     public String getEvent() {
         return event;
