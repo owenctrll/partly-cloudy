@@ -16,12 +16,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import backend.model.LocationResult;
+import backend.model.LocationIQResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
-public class LocationService {
+public class LocationIQService {
 
     @Value("${locationiq.api-key}")
     private String apiKey;
@@ -29,7 +29,7 @@ public class LocationService {
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public List<LocationResult> searchLocations(String query) {
+    public List<LocationIQResult> searchLocations(String query) {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException(
                     "Location search cannot be empty.");
@@ -61,7 +61,7 @@ public class LocationService {
             }
 
             JsonNode results = objectMapper.readTree(response);
-            List<LocationResult> locations = new ArrayList<>();
+            List<LocationIQResult> locations = new ArrayList<>();
 
             if (!results.isArray()) {
                 throw new RuntimeException(
@@ -89,7 +89,7 @@ public class LocationService {
                     continue;
                 }
 
-                locations.add(new LocationResult(
+                locations.add(new LocationIQResult(
                         nameNode.asText(), latitude, longitude));
             }
 

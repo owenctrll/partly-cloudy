@@ -6,14 +6,14 @@
  */
 package backend.model;
 
-public class LocationResult {
+public class LocationIQResult {
     private String displayName;
     private double latitude;
     private double longitude;
 
-    public LocationResult() {}
+    public LocationIQResult() {}
 
-    public LocationResult(
+    public LocationIQResult(
             String displayName, double latitude, double longitude) {
             this.displayName = displayName;
             this.latitude = latitude;

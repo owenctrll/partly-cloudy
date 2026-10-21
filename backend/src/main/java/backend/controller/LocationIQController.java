@@ -13,20 +13,20 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import backend.model.LocationResult;
-import backend.service.LocationService;
+import backend.model.LocationIQResult;
+import backend.service.LocationIQService;
 
 @RestController
 public class LocationIQController {
 
-    private final LocationService locationService;
+    private final LocationIQService locationService;
 
-    public LocationIQController(LocationService locationService) {
+    public LocationIQController(LocationIQService locationService) {
         this.locationService = locationService;
     }
 
     @GetMapping("/api/locations/search")
-    public List<LocationResult> searchLocations(
+    public List<LocationIQResult> searchLocations(
             @RequestParam String query) {
         return locationService.searchLocations(query);
     }
