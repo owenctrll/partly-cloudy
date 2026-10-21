@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LocationCard } from '../components/LocationCard';
 import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
@@ -30,7 +30,8 @@ export function DashboardScreen() {
   const { scheme, toggleScheme } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<DashboardNavProp>();
-  const [locations] = useState(MOCK_LOCATIONS);
+  const route = useRoute<RouteProp<RootStackParamList, 'Dashboard'>>();
+  const [locations, setLocations] = useState(MOCK_LOCATIONS);
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
@@ -51,6 +52,21 @@ export function DashboardScreen() {
     setWeatherFailedCount(result.failedCount);
     setWeatherLoading(false);
   }, [locations]);
+
+  // Deleted from the detail screen, which pops back here with the id. The
+  // param is cleared after so removing the same location again (after a
+  // reset) still fires.
+  const removedLocationId = route.params?.removedLocationId;
+  useEffect(() => {
+    if (removedLocationId) {
+      setLocations(prev => prev.filter(loc => loc.id !== removedLocationId));
+      navigation.setParams({ removedLocationId: undefined });
+    }
+  }, [removedLocationId, navigation]);
+
+  // TEMP (testing delete): brings back removed mock locations. Remove once
+  // locations load from the backend.
+  const handleResetLocations = () => setLocations(MOCK_LOCATIONS);
 
   useEffect(() => {
     loadAlerts();
@@ -147,6 +163,17 @@ export function DashboardScreen() {
         </Text>
       </View>
 
+      {__DEV__ && locations.length < MOCK_LOCATIONS.length && (
+        <Pressable
+          onPress={handleResetLocations}
+          style={({ pressed }) => [styles.resetButton, pressed && styles.themeTogglePressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Reset locations"
+        >
+          <Text style={styles.resetButtonText}>Reset locations (dev only)</Text>
+        </Pressable>
+      )}
+
       <FlatList
         style={styles.list}
         data={sortedLocations}
@@ -208,6 +235,16 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: spacing.md,
   },
   searchPlaceholderText: { ...typography.body, color: colors.textMuted },
+  resetButton: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  resetButtonText: { ...typography.caption, color: colors.accent, fontWeight: '600' },
   list: { marginTop: spacing.xs },
   emptyText: {
     ...typography.body,

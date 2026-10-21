@@ -8,7 +8,9 @@ import { useTheme } from '../theme/ThemeContext';
 import { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
 export type RootStackParamList = {
-    Dashboard: undefined;
+    // removedLocationId: set by the detail screen after deleting a location,
+    // so the dashboard drops that card.
+    Dashboard: { removedLocationId?: string } | undefined;
     // alert/weather: the location's top live alert and weather, passed from
     // the dashboard so the detail screen doesn't refetch them.
     LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather };

@@ -6,6 +6,7 @@ import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { MOCK_ALERT_HISTORY } from '../mocks/locationDetailMockData';
 import { fetchWeather } from '../services/weather';
+import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import type { LocationWeather } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
@@ -192,6 +193,19 @@ export function DetailScreen({ navigation, route }: Props) {
                     </View>
                 ))}
             </View>
+
+            <Pressable
+                onPress={() =>
+                    confirmDeleteLocation(location, () =>
+                        navigation.popTo('Dashboard', { removedLocationId: location.id }),
+                    )
+                }
+                style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${location.city}, ${location.state}`}
+            >
+                <Text style={styles.deleteButtonText}>Remove location</Text>
+            </Pressable>
         </ScrollView>
     );
 }
@@ -275,6 +289,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     },
     historyTextGroup: { flex: 1, gap: 2 },
     historyHeadline: { ...typography.body, fontWeight: '600', color: colors.text },
+    deleteButton: {
+        borderWidth: 1, borderColor: colors.severity.extreme, borderRadius: radius.md,
+        paddingVertical: spacing.sm + 4, alignItems: 'center',
+    },
+    deleteButtonPressed: { opacity: 0.7 },
+    deleteButtonText: { ...typography.body, fontWeight: '600', color: colors.severity.extreme },
     expiredTag: {
         fontSize: 10, fontWeight: '600', color: colors.textMuted, backgroundColor: colors.surfaceAlt,
         borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8,
