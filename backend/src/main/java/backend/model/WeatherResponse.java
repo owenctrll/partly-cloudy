@@ -18,9 +18,6 @@ public class WeatherResponse {
     // Sunset time in ISO 8601 format
     private String sunset;
 
-    // UV index for the current day
-    private Double uvIndex;
-
     // Hourly forecast for the next 24 hours
     private List<ForecastPeriod> hourlyForecast;
 
@@ -44,9 +41,6 @@ public class WeatherResponse {
 
     public String getSunset() { return sunset; }
     public void setSunset(String sunset) { this.sunset = sunset; }
-
-    public Double getUvIndex() { return uvIndex; }
-    public void setUvIndex(Double uvIndex) { this.uvIndex = uvIndex; }
 
     public List<ForecastPeriod> getHourlyForecast() { return hourlyForecast; }
     public void setHourlyForecast(List<ForecastPeriod> hourlyForecast) { this.hourlyForecast = hourlyForecast; }

@@ -84,11 +84,16 @@ public class ForecastService {
                         result.setSunset(getText(astronomy, "sunset"));
 
                         // Step 5: Extract forecast periods and grid-based UV data.
-                        result.setHourlyForecast(
-                                parseForecastPeriods(hourlyRoot, true));
-                        result.setDailyForecast(
-                                parseForecastPeriods(dailyRoot, false));
-                        result.setUvIndex(getLatestGridValue(gridRoot, "uvIndex"));
+                        List<ForecastPeriod> hourlyForecast = parseForecastPeriods(hourlyRoot, true);
+                        List<ForecastPeriod> dailyForecast = parseForecastPeriods(dailyRoot, false);
+                        result.setHourlyForecast(hourlyForecast);
+                        result.setDailyForecast(dailyForecast);
+
+                        // Use the first hourly forecast period's precipitation probability.
+                        if (!hourlyForecast.isEmpty()) {
+                                selected.weather.setPrecipitationChance(hourlyForecast.get(0).getPrecipitationChance());
+                        }
+                        selected.weather.setUvIndex(getLatestGridValue(gridRoot, "uvIndex"));
 
                         return result;
 
@@ -347,15 +352,15 @@ public class ForecastService {
                                         continue;
                                 }
 
-                                ForecastPeriod period = new ForecastPeriod();
+                        ForecastPeriod period = new ForecastPeriod();
 
-                                period.setStartTime(getText(source, "startTime"));
-                                period.setEndTime(getText(source, "endTime"));
-                                period.setName(getText(source, "name"));
+                        period.setStartTime(getText(source, "startTime"));
+                        period.setEndTime(getText(source, "endTime"));
+                        period.setName(getText(source, "name"));
 
-                                JsonNode temperature = source.path("temperature");
+                        JsonNode temperature = source.path("temperature");
 
-                                if (temperature.isNumber()) {
+                        if (temperature.isNumber()) {
                                 double tempValue = temperature.doubleValue();
                                 String tempUnit = getText(source, "temperatureUnit");
 
@@ -365,19 +370,28 @@ public class ForecastService {
                                 }
 
                                 period.setTemperature(tempValue);
-                                }
+                        }
 
-                                // Always report American temperature units.
-                                period.setTemperatureUnit("F");
+                        JsonNode precipitation = source.path("probabilityOfPrecipitation").path("value");
 
-                                // Convert forecast wind speeds to mph.
-                                period.setWindSpeed(parseWindSpeed(
-                                        getText(source, "windSpeed")));
-                                period.setWindDirection(getText(source, "windDirection"));
-                                period.setDescription(getText(source, "shortForecast"));
-                                period.setIcon(getText(source, "icon"));
+                        if (precipitation.isNumber()) {
+                                period.setPrecipitationChance(precipitation.doubleValue());
+                        }
 
-                                periods.add(period);
+                        // Always report American temperature units.
+                        period.setTemperatureUnit("F");
+
+                        // Convert forecast wind speeds to mph.
+                        period.setWindSpeed(parseWindSpeed(
+                                getText(source, "windSpeed")));
+                        period.setWindDirection(getText(source, "windDirection"));
+                        period.setDescription(getText(source, "shortForecast"));
+                        period.setIcon(getText(source, "icon"));
+
+                        periods.add(period);
+                        if (hourly && periods.size() >= 8) {
+                                break;
+                        }
                 }
 
                 // NWS may return additional daytime periods; the app needs seven.
