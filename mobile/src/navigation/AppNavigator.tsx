@@ -5,13 +5,15 @@ import { DashboardScreen } from '../screens/DashboardScreen';
 import { DetailScreen } from '../screens/DetailScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { useTheme } from '../theme/ThemeContext';
-import { SavedLocation, WeatherAlert } from '../types';
+import { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
 export type RootStackParamList = {
-    Dashboard: undefined;
-    // alert: the location's top live alert, passed from the dashboard so
-    // the detail screen doesn't refetch it.
-    LocationDetail: { location: SavedLocation; alert?: WeatherAlert };
+    // removedLocationId: set by the detail screen after deleting a location,
+    // so the dashboard drops that card.
+    Dashboard: { removedLocationId?: string } | undefined;
+    // alert/weather: the location's top live alert and weather, passed from
+    // the dashboard so the detail screen doesn't refetch them.
+    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather };
     Settings: undefined;
 };
 

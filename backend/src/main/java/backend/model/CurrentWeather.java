@@ -8,6 +8,9 @@ public class CurrentWeather {
     // Relative humidity as a percentage
     private Double humidity;
 
+    // Chance of precipitation as a percentage
+    private Double precipitationChance;
+
     // Wind speed in kilometers per hour
     private Double windSpeed;
 
@@ -25,6 +28,9 @@ public class CurrentWeather {
 
     // Dew point temperature in degrees Celsius
     private Double dewPoint;
+
+    // UV index value
+    private Double uvIndex;
 
     public CurrentWeather() {
     }
@@ -91,5 +97,19 @@ public class CurrentWeather {
 
     public void setDewPoint(Double dewPoint) {
         this.dewPoint = dewPoint;
+    }
+    public Double getUvIndex() {
+        return uvIndex;
+    }
+
+    public void setUvIndex(Double uvIndex) {
+        this.uvIndex = uvIndex;
+    }
+    public Double getPrecipitationChance() {
+        return precipitationChance;
+    }
+
+    public void setPrecipitationChance(Double precipitationChance) {
+        this.precipitationChance = precipitationChance;
     }
 }
