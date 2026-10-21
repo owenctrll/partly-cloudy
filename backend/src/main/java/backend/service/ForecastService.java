@@ -25,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 public class ForecastService {
 
         private static final String NWS_BASE = "https://api.weather.gov";
-        private static final int MAX_STATIONS_TO_CHECK = 10;
+        private static final int MAX_STATIONS_TO_CHECK = 5;
         private static final double MAX_STATION_DISTANCE_KM = 80.0;
         private static final long MAX_OBSERVATION_AGE_MINUTES = 120;
 
@@ -64,8 +64,7 @@ public class ForecastService {
 
                         // Step 2: Select the best available nearby observation station.
                         JsonNode stations = getJson(stationsUrl);
-                        StationResult selected = chooseBestStation(
-                                stations.path("features"), latitude, longitude);
+                        StationResult selected = chooseBestStation(stations.path("features"), latitude, longitude);
 
                         // Step 3: Get hourly and daily forecasts for the requested
                         // coordinates, not from the selected observation station.
@@ -74,9 +73,16 @@ public class ForecastService {
                         JsonNode gridRoot = getJson(gridUrl);
 
                         WeatherResponse result = new WeatherResponse();
-                        result.setCurrent(selected.weather);
-                        result.setStationId(selected.stationId);
-                        result.setStationDistanceKm(roundOneDecimal(selected.distanceKm));
+
+                        if (selected != null) {
+                                result.setCurrent(selected.weather);
+                                result.setStationId(selected.stationId);
+                                result.setStationDistanceKm(roundOneDecimal(selected.distanceKm));
+                        } else {
+                                result.setCurrent(null);
+                                result.setStationId(null);
+                                result.setStationDistanceKm(null);
+                        }
 
                         // Step 4: Read sunrise and sunset when NWS supplies them.
                         JsonNode astronomy = pointProperties.path("astronomicalData");
@@ -89,11 +95,14 @@ public class ForecastService {
                         result.setHourlyForecast(hourlyForecast);
                         result.setDailyForecast(dailyForecast);
 
-                        // Use the first hourly forecast period's precipitation probability.
-                        if (!hourlyForecast.isEmpty()) {
-                                selected.weather.setPrecipitationChance(hourlyForecast.get(0).getPrecipitationChance());
+                        // Current observations may be unavailable even when forecasts exist.
+                        if (selected != null) {
+                                selected.weather.setUvIndex(getLatestGridValue(gridRoot, "uvIndex"));
+
+                                if (!hourlyForecast.isEmpty()) {
+                                        selected.weather.setPrecipitationChance(hourlyForecast.get(0).getPrecipitationChance());
+                                }
                         }
-                        selected.weather.setUvIndex(getLatestGridValue(gridRoot, "uvIndex"));
 
                         return result;
 
@@ -111,11 +120,10 @@ public class ForecastService {
         private StationResult chooseBestStation(
                 JsonNode features, double latitude, double longitude) {
 
-                if (!features.isArray() || features.size() == 0) {
-                        throw new RuntimeException(
-                                "NWS did not return any observation stations.");
+                if (!features.isArray() || features.isEmpty()) {
+                        return null;
                 }
-
+                
                 List<StationCandidate> candidates = new ArrayList<>();
 
                 for (JsonNode feature : features) {
@@ -130,28 +138,24 @@ public class ForecastService {
                                 || coordinates.size() < 2
                                 || !coordinates.get(0).isNumber()
                                 || !coordinates.get(1).isNumber()) {
-                        continue;
+                                continue;
                         }
 
                         double stationLon = coordinates.get(0).doubleValue();
                         double stationLat = coordinates.get(1).doubleValue();
 
-                        double distance = distanceKm(
-                                latitude, longitude, stationLat, stationLon);
+                        double distance = distanceKm(latitude, longitude, stationLat, stationLon);
 
                         // Avoid choosing a station too far from the user's location.
                         if (distance <= MAX_STATION_DISTANCE_KM) {
-                        candidates.add(
-                                new StationCandidate(stationId, distance));
+                                candidates.add(new StationCandidate(stationId, distance));
                         }
                 }
 
                 candidates.sort(Comparator.comparingDouble(c -> c.distanceKm));
 
                 if (candidates.isEmpty()) {
-                        throw new RuntimeException(
-                                "No observation stations were found within "
-                                + MAX_STATION_DISTANCE_KM + " km.");
+                        return null;
                 }
 
                 StationResult best = null;
@@ -165,41 +169,40 @@ public class ForecastService {
                         checked++;
 
                         try {
-                        String url = NWS_BASE + "/stations/"
-                                + candidate.stationId + "/observations/latest";
+                                String url = NWS_BASE + "/stations/"
+                                        + candidate.stationId + "/observations/latest";
 
-                        JsonNode observationRoot = getJson(url);
-                        JsonNode properties = observationRoot.path("properties");
+                                JsonNode observationRoot = getJson(url);
+                                JsonNode properties = observationRoot.path("properties");
 
-                        CurrentWeather weather = parseCurrentWeather(properties);
-                        String timestamp = weather.getObservationTime();
+                                CurrentWeather weather = parseCurrentWeather(properties);
+                                String timestamp = weather.getObservationTime();
 
-                        // Missing or stale timestamps are not suitable for
-                        // selecting a station as the current observation.
-                        if (!isFresh(timestamp)) {
-                                continue;
-                        }
+                                // Missing or stale timestamps are not suitable for
+                                // selecting a station as the current observation.
+                                if (!isFresh(timestamp)) {
+                                        continue;
+                                }
 
-                        double score = scoreObservation(weather, candidate.distanceKm);
+                                double score = scoreObservation(weather, candidate.distanceKm);
 
-                        if (score > bestScore) {
-                                bestScore = score;
-                                best = new StationResult(
-                                        candidate.stationId,
-                                        candidate.distanceKm,
-                                        weather);
-                        }
+                                if (score > bestScore) {
+                                        bestScore = score;
+                                        best = new StationResult(
+                                                candidate.stationId,
+                                                candidate.distanceKm,
+                                                weather);
+                                }
 
+                                // Stop searching if this station has every required observation.
+                                if (countAvailableFields(weather) >= 6) {
+                                        break;
+                                }
                         } catch (Exception e) {
-                        // One unavailable station should not prevent trying others.
-                        System.err.println("Could not read NWS station "
-                                + candidate.stationId + ": " + e.getMessage());
+                                // One unavailable station should not prevent trying others.
+                                System.err.println("Could not read NWS station "
+                                        + candidate.stationId + ": " + e.getMessage());
                         }
-                }
-
-                if (best == null) {
-                        throw new RuntimeException(
-                                "No nearby NWS station had a recent usable observation.");
                 }
 
                 return best;
@@ -589,5 +592,21 @@ public class ForecastService {
                         this.distanceKm = distanceKm;
                         this.weather = weather;
                 }
+        }
+        private int countAvailableFields(CurrentWeather weather) {
+                int count = 0;
+
+                if (weather.getTemperature() != null) count++;
+                if (weather.getHumidity() != null) count++;
+                if (weather.getWindSpeed() != null) count++;
+                if (weather.getWindDirection() != null) count++;
+                if (weather.getPressure() != null) count++;
+                if (weather.getDewPoint() != null) count++;
+
+                if (weather.getDescription() != null && !weather.getDescription().isBlank()) {
+                        count++;
+                }
+
+                return count;
         }
 }
