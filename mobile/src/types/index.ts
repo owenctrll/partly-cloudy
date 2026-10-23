@@ -70,8 +70,8 @@ export interface HourlyForecast {
 
 export interface DailyForecast {
   label: string; // e.g. 'Today', 'Tue'
-  highF: number;
-  lowF?: number; // the backend only returns daytime periods, so no lows yet
+  highF?: number; // missing on an evening "Tonight" card, which has only a low
+  lowF?: number;
   precipitationChance: number;
   condition: WeatherCondition;
 }

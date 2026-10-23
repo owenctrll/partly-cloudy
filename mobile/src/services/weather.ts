@@ -154,7 +154,8 @@ interface BackendForecastPeriod {
   startTime: string | null;
   endTime: string | null;
   name: string | null; // daily only, e.g. 'Today', 'Thursday'
-  temperature: number | null;
+  temperature: number | null; // null on an evening "Tonight" daily card
+  lowTemperature: number | null; // daily only: the following night's temperature
   temperatureUnit: string | null;
   precipitationChance: number | null;
   windSpeed: number | null; // null when NWS gives a range ("10 to 15 mph")
@@ -170,7 +171,7 @@ interface BackendWeatherResponse {
   sunrise: string | null;
   sunset: string | null;
   hourlyForecast: BackendForecastPeriod[] | null; // next 24 hours
-  dailyForecast: BackendForecastPeriod[] | null; // daytime periods only, up to 7
+  dailyForecast: BackendForecastPeriod[] | null; // up to 7 days, each with its night's low
 }
 
 const NO_VALUE = '—';
@@ -225,6 +226,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function formatDayLabel(period: BackendForecastPeriod): string {
   if (period.name === 'Today' || period.name === 'This Afternoon') return 'Today';
+  if (period.name === 'Tonight' || period.name === 'Overnight') return 'Tonight';
   const date = period.startTime?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!date) return period.name ?? NO_VALUE;
   const day = new Date(Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3])));
@@ -288,10 +290,11 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
     }));
 
   const daily: DailyForecast[] = dailyRaw
-    .filter(period => period.temperature !== null)
+    .filter(period => period.temperature !== null || period.lowTemperature !== null)
     .map(period => ({
       label: formatDayLabel(period),
-      highF: Math.round(period.temperature!),
+      ...(period.temperature !== null ? { highF: Math.round(period.temperature) } : {}),
+      ...(period.lowTemperature !== null ? { lowF: Math.round(period.lowTemperature) } : {}),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
       condition: toCondition(period.description, period.precipitationChance),
     }));

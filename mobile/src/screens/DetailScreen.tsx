@@ -195,8 +195,10 @@ export function DetailScreen({ navigation, route }: Props) {
                                 <Text style={styles.conditionLabel}>{CONDITION_LABELS[day.condition]}</Text>
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
                                 <Text style={styles.dayTemps}>
-                                    <Text style={styles.dayHi}>{day.highF}°</Text>
-                                    {day.lowF !== undefined && <Text style={styles.mutedSmall}> {day.lowF}°</Text>}
+                                    {day.highF !== undefined && <Text style={styles.dayHi}>{day.highF}°</Text>}
+                                    {day.lowF !== undefined && (
+                                        <Text style={styles.mutedSmall}>{day.highF !== undefined ? ' ' : ''}{day.lowF}°</Text>
+                                    )}
                                 </Text>
                             </View>
                         ))}

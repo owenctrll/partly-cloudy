@@ -13,6 +13,10 @@ public class ForecastPeriod {
     // Temperature in degrees Celsius
     private Double temperature;
 
+    // Daily forecast only: the low, from the night after this day. For a
+    // "Tonight" card (evening forecasts), this is set and temperature is null.
+    private Double lowTemperature;
+
     // Unit of the temperature (e.g., "C" for Celsius, "F" for Fahrenheit)
     private String temperatureUnit;
 
@@ -36,6 +40,9 @@ public class ForecastPeriod {
     // Getters and setters for all fields
     public String getStartTime() { return startTime; }
     public void setStartTime(String startTime) { this.startTime = startTime; }
+
+    public Double getLowTemperature() { return lowTemperature; }
+    public void setLowTemperature(Double lowTemperature) { this.lowTemperature = lowTemperature; }
 
     public String getEndTime() { return endTime; }
     public void setEndTime(String endTime) { this.endTime = endTime; }

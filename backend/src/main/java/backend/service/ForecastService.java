@@ -348,13 +348,6 @@ public class ForecastService {
 
                 for (JsonNode source : sourcePeriods) {
 
-                        // The daily forecast has day and night entries. Keep daytime
-                        // entries to give the app roughly seven daily forecast cards.
-                        if (!hourly && source.path("isDaytime").isBoolean()
-                                && !source.path("isDaytime").booleanValue()) {
-                                        continue;
-                                }
-
                         ForecastPeriod period = new ForecastPeriod();
 
                         period.setStartTime(getText(source, "startTime"));
@@ -390,6 +383,25 @@ public class ForecastService {
                         period.setWindDirection(getText(source, "windDirection"));
                         period.setDescription(getText(source, "shortForecast"));
                         period.setIcon(getText(source, "icon"));
+
+                        // The daily forecast alternates day and night entries. A
+                        // night's temperature is the low for the day before it, so
+                        // nights fold into the daytime cards instead of being listed.
+                        boolean isNight = !hourly && source.path("isDaytime").isBoolean()
+                                && !source.path("isDaytime").booleanValue();
+                        if (isNight) {
+                                if (periods.isEmpty()) {
+                                        // In the evening NWS starts with "Tonight" and
+                                        // today's high has passed: a card with only the low.
+                                        period.setLowTemperature(period.getTemperature());
+                                        period.setTemperature(null);
+                                        periods.add(period);
+                                } else {
+                                        periods.get(periods.size() - 1)
+                                                .setLowTemperature(period.getTemperature());
+                                }
+                                continue;
+                        }
 
                         periods.add(period);
                         if (hourly && periods.size() >= 24) {
