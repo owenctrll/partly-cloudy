@@ -126,7 +126,13 @@ export function DetailScreen({ navigation, route }: Props) {
                     {alert.instruction && (
                         <View style={[styles.alertSection, styles.instructionBox]}>
                             <Text style={styles.sectionLabel}>WHAT TO DO</Text>
-                            <Text style={styles.alertDescription}>{alert.instruction}</Text>
+                            {/* Separate Texts, not one with "\n\n" — a blank line
+                                leaves too big a gap between paragraphs. */}
+                            {alert.instruction.split('\n\n').map((paragraph, i) => (
+                                <Text key={i} style={[styles.alertDescription, i > 0 && styles.instructionParagraph]}>
+                                    {paragraph}
+                                </Text>
+                            ))}
                         </View>
                     )}
                     <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
@@ -263,6 +269,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     instructionBox: {
         backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
     },
+    instructionParagraph: { marginTop: spacing.xs },
     dot: { width: 8, height: 8, borderRadius: 4 },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
