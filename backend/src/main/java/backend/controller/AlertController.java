@@ -35,6 +35,18 @@ public class AlertController {
         return nwsService.getActiveAlerts(lat, lon);
     }
 
+    // Alerts that ended in about the last 7 days (all NWS keeps).
+    @GetMapping("/api/weather/alerts/history")
+    public List<WeatherAlert> getAlertHistory(
+            @RequestParam double lat,
+            @RequestParam double lon) {
+
+        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
+        }
+        return nwsService.getAlertHistory(lat, lon);
+    }
+
     /*this is a test endpoint to verify that the service is working correctly. 
     It uses hardcoded coordinates for testing purposes.
 

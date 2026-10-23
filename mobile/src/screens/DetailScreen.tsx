@@ -4,17 +4,16 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { MOCK_ALERT_HISTORY } from '../mocks/locationDetailMockData';
-import { fetchWeather } from '../services/weather';
+import { fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useLocations } from '../locations/LocationsContext';
-import type { LocationWeather } from '../types';
+import type { AlertHistoryEntry, LocationWeather } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
 // weather (current conditions, hourly and 7-day forecasts) are the live ones
 // the dashboard passes in; if the dashboard didn't have weather yet, it's
-// fetched here. Alert history is still the Stillwater, OK mock scenario —
-// no backend endpoint for past alerts. Icons deferred (no react-native-svg
+// fetched here. Alert history is the past ~7 days from NWS (all it keeps),
+// fetched here. Icons deferred (no react-native-svg
 // yet); weather conditions shown as plain text labels for now.
 
 const CONDITION_LABELS: Record<string, string> = {
@@ -65,6 +64,29 @@ export function DetailScreen({ navigation, route }: Props) {
             });
         return () => { cancelled = true; };
     }, [location, route.params.weather]);
+
+    const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
+    const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+    useEffect(() => {
+        let cancelled = false;
+        fetchAlertHistory(location)
+            .then(result => {
+                if (cancelled) return;
+                setHistory(result);
+                setHistoryStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setHistoryStatus('failed');
+            });
+        return () => { cancelled = true; };
+    }, [location]);
+
+    let historyMessage = '';
+    if (historyStatus === 'loading') historyMessage = 'Loading alert history…';
+    else if (historyStatus === 'failed') historyMessage = 'Couldn’t load alert history.';
+    else if (history.length === 0) historyMessage = 'No alerts in the past 7 days.';
 
     const snapshot = weather?.snapshot;
     const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
@@ -183,15 +205,16 @@ export function DetailScreen({ navigation, route }: Props) {
             </View>
 
             <View style={styles.historySection}>
-                <Text style={styles.sectionLabel}>ALERT HISTORY</Text>
-                {MOCK_ALERT_HISTORY.map(item => (
+                <Text style={styles.sectionLabel}>ALERT HISTORY · PAST 7 DAYS</Text>
+                {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
+                {history.map(item => (
                     <View key={item.id} style={styles.historyRow}>
                         <View style={[styles.dot, { backgroundColor: colors.severity[item.severity] }]} />
                         <View style={styles.historyTextGroup}>
                             <Text style={styles.historyHeadline}>{item.headline}</Text>
                             <Text style={styles.mutedSmall}>{item.dateRangeLabel}</Text>
                         </View>
-                        <Text style={styles.expiredTag}>Expired</Text>
+                        <Text style={styles.expiredTag}>{item.cancelled ? 'Cancelled' : 'Expired'}</Text>
                     </View>
                 ))}
             </View>

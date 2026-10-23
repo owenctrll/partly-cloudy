@@ -85,7 +85,8 @@ export interface AlertHistoryEntry {
   id: string;
   headline: string;
   severity: AlertSeverity;
-  dateRangeLabel: string; // pre-formatted, e.g. 'Expired Sep 15 — 6:40 PM'
+  dateRangeLabel: string; // pre-formatted, e.g. 'Ended Oct 16 — 7:00 PM'
+  cancelled: boolean; // NWS cancelled it before its planned end
 }
 
 // Everything the dashboard card and detail screen show for one location,

@@ -1,4 +1,5 @@
 import {
+  AlertHistoryEntry,
   AlertSeverity,
   ConditionStat,
   DailyForecast,
@@ -11,8 +12,8 @@ import {
 import { severityRank } from '../utils/severity';
 import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
 
-// Live NWS data via the backend: alerts from GET /api/weather/alerts
-// (backend/.../controller/AlertController.java) and current conditions +
+// Live NWS data via the backend: alerts from GET /api/weather/alerts and
+// /alerts/history (backend/.../controller/AlertController.java) and current conditions +
 // forecasts from GET /api/weather/current (controller/ForecastController.java).
 
 const BASE_URL = 'http://10.0.2.2:8080';
@@ -28,6 +29,9 @@ interface BackendAlert {
   instruction: string | null;
   effective: string | null;
   expires: string | null;
+  ends: string | null;
+  messageType: string | null; // 'Alert' | 'Update' | 'Cancel'
+  sent: string | null;
 }
 
 // NWS severities are 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'.
@@ -67,6 +71,39 @@ export async function fetchActiveAlerts(location: SavedLocation): Promise<Weathe
   return data
     .map((raw, i) => toAlert(raw, location.id, i))
     .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
+}
+
+const formatEnded = (iso: string) => {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return `${day} — ${time}`;
+};
+
+/**
+ * Alerts for a location that ended in about the last 7 days (all NWS keeps),
+ * newest first. The backend already merges updates of the same alert.
+ */
+export async function fetchAlertHistory(location: SavedLocation): Promise<AlertHistoryEntry[]> {
+  const url = `${BASE_URL}/api/weather/alerts/history?lat=${location.latitude}&lon=${location.longitude}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Alert history request failed for ${location.city} (${response.status})`);
+  }
+  const data: BackendAlert[] = await response.json();
+  return data.map((raw, i) => {
+    const cancelled = raw.messageType === 'Cancel';
+    // Same end time the backend sorts by: a Cancel's `ends` is the
+    // original planned end, so use when it was sent.
+    const ended = (cancelled ? raw.sent : null) ?? raw.ends ?? raw.expires;
+    return {
+      id: raw.id ?? `${location.id}-history-${i}`,
+      headline: raw.event ?? raw.headline ?? 'Weather alert',
+      severity: toSeverity(raw.severity),
+      dateRangeLabel: ended ? `${cancelled ? 'Cancelled' : 'Ended'} ${formatEnded(ended)}` : '',
+      cancelled,
+    };
+  });
 }
 
 export interface TopAlertsResult {
