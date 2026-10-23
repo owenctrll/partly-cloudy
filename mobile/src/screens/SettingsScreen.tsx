@@ -1,7 +1,8 @@
 import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { Chevron } from '../components/Chevron';
 import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { getCurrentUser, signOut } from '../services/auth';
@@ -84,7 +85,7 @@ export function SettingsScreen({ navigation }: Props) {
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Text style={styles.backButtonText}>{'<'}</Text>
+          <Chevron direction="left" color={colors.text} />
         </Pressable>
         <Text style={styles.title}>Settings</Text>
       </View>
@@ -263,14 +264,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   backButton: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 36, height: 36, borderRadius: radius.pill,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
-  backButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   title: { ...typography.h1, color: colors.text },
   section: { gap: spacing.sm },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
+  sectionLabel: { ...typography.label, color: colors.textMuted },
   sectionCaption: { ...typography.caption, color: colors.textMuted },
   warningCaption: { color: colors.severity.severe },
   disabled: { opacity: 0.45 },
@@ -294,13 +294,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   rowLabel: { ...typography.body, color: colors.text },
   rowValue: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
   rowCaption: { ...typography.caption, color: colors.textMuted },
-  tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 20, padding: 3, gap: 2 },
-  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 17 },
+  tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
+  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill },
   severityButton: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
   tabButtonActive: { backgroundColor: colors.surface },
-  tabButtonText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   tabButtonTextActive: { color: colors.text },
-  dot: { width: 7, height: 7, borderRadius: 4 },
+  dot: { width: 7, height: 7, borderRadius: radius.pill },
   signOutButton: {
     borderWidth: 1,
     borderColor: colors.severity.extreme,
@@ -309,5 +309,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
   },
   pressed: { opacity: 0.7 },
-  signOutText: { ...typography.body, fontWeight: '700', color: colors.severity.extreme },
+  signOutText: { ...typography.body, fontFamily: fonts.bold, color: colors.severity.extreme },
 });

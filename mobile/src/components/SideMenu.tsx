@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Animated, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
-import { useThemedStyles } from '../theme/ThemeContext';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { Chevron } from './Chevron';
+import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { getCurrentUser, signOut } from '../services/auth';
 
 // Slide-in menu opened from the dashboard header. Built on Modal + Animated
@@ -18,6 +19,7 @@ interface Props {
 const ANIMATION_MS = 220;
 
 export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
+  const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -101,7 +103,7 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
           accessibilityRole="button"
         >
           <Text style={styles.menuRowText}>Settings</Text>
-          <Text style={styles.menuRowChevron}>{'>'}</Text>
+          <Chevron direction="right" color={colors.textMuted} size={8} />
         </Pressable>
 
         <Pressable
@@ -131,8 +133,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   appName: { ...typography.h2, color: colors.text },
   section: { gap: spacing.xs },
-  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
-  userName: { ...typography.body, fontWeight: '600', color: colors.text },
+  sectionLabel: { ...typography.label, color: colors.textMuted },
+  userName: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
   userEmail: { ...typography.body, color: colors.textMuted },
   menuRow: {
     flexDirection: 'row',
@@ -145,8 +147,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 14,
   },
-  menuRowText: { ...typography.body, fontWeight: '600', color: colors.text },
-  menuRowChevron: { ...typography.body, fontWeight: '700', color: colors.textMuted },
+  menuRowText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
   signOutButton: {
     marginTop: 'auto',
     borderWidth: 1,
@@ -156,5 +157,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
   },
   pressed: { opacity: 0.7 },
-  signOutText: { ...typography.body, fontWeight: '700', color: colors.severity.extreme },
+  signOutText: { ...typography.body, fontFamily: fonts.bold, color: colors.severity.extreme },
 });

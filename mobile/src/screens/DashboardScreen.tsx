@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LocationCard } from '../components/LocationCard';
 import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
 import { SideMenu } from '../components/SideMenu';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { severityRank } from '../utils/severity';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
@@ -156,7 +156,8 @@ export function DashboardScreen() {
         accessibilityRole="button"
         accessibilityLabel="Search a US city to add"
       >
-        <Text style={styles.searchPlaceholderText}>+ Search a US city to add</Text>
+        <Text style={styles.searchPlaceholderText}>Search a US city to add</Text>
+        <Text style={styles.searchAddText}>+ Add</Text>
       </Pressable>
 
       <FlatList
@@ -197,7 +198,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: spacing.sm,
   },
   menuButton: { width: 28, gap: 5, paddingVertical: spacing.xs, marginRight: spacing.sm },
-  menuBar: { height: 2, borderRadius: 1, backgroundColor: colors.text },
+  menuBar: { height: 2, borderRadius: radius.pill, backgroundColor: colors.text },
   title: { ...typography.h1, color: colors.text, flex: 1 },
   themeToggle: {
     backgroundColor: colors.surface,
@@ -208,22 +209,27 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   themeTogglePressed: { opacity: 0.7 },
-  themeToggleText: { ...typography.caption, color: colors.text, fontWeight: '600' },
+  themeToggleText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.text },
   alertLoadError: {
     ...typography.caption,
     color: colors.severity.severe,
     marginBottom: spacing.sm,
   },
+  // Looks like the search field on the Add Location screen it opens.
   searchPlaceholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderStyle: 'dashed',
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
     marginBottom: spacing.md,
   },
   searchPlaceholderText: { ...typography.body, color: colors.textMuted },
+  searchAddText: { ...typography.caption, fontFamily: fonts.bold, color: colors.accent },
   list: { marginTop: spacing.xs },
   emptyText: {
     ...typography.body,

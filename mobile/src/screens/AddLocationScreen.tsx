@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { Chevron } from '../components/Chevron';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { searchLocations, type LocationSearchResult } from '../services/locations';
 import { useLocations } from '../locations/LocationsContext';
@@ -99,7 +100,7 @@ export function AddLocationScreen({ navigation }: Props) {
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Text style={styles.backButtonText}>{'<'}</Text>
+          <Chevron direction="left" color={colors.text} />
         </Pressable>
         <Text style={styles.title}>Add Location</Text>
       </View>
@@ -156,11 +157,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   backButton: {
-    width: 36, height: 36, borderRadius: 18,
+    width: 36, height: 36, borderRadius: radius.pill,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
-  backButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   title: { ...typography.h1, color: colors.text },
   searchBox: {
     flexDirection: 'row',
@@ -184,9 +184,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   resultDimmed: { opacity: 0.55 },
   resultText: { flex: 1, gap: 2 },
-  resultCity: { ...typography.body, color: colors.text, fontWeight: '600' },
+  resultCity: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
   resultDetail: { ...typography.caption, color: colors.textMuted },
-  resultAction: { ...typography.caption, color: colors.accent, fontWeight: '700' },
+  resultAction: { ...typography.caption, fontFamily: fonts.bold, color: colors.accent },
   emptyText: {
     ...typography.body,
     color: colors.textMuted,

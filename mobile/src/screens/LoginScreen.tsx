@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { createBackendUser, signIn, signUp } from '../services/auth';
 
@@ -204,7 +204,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.md, gap: spacing.lg },
   brand: { alignItems: 'center', gap: spacing.xs },
-  appName: { fontSize: 34, fontWeight: '700', color: colors.text },
+  appName: { ...typography.brand, color: colors.text },
   tagline: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   card: {
     backgroundColor: colors.surface,
@@ -214,14 +214,14 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.md,
   },
-  tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 20, padding: 3, gap: 2 },
-  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 17 },
+  tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
+  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill },
   tabButtonActive: { backgroundColor: colors.surface },
-  tabButtonText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   tabButtonTextActive: { color: colors.text },
   fields: { gap: spacing.md },
   field: { gap: 6 },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
+  label: { ...typography.label, color: colors.textMuted },
   input: {
     ...typography.body,
     color: colors.text,
@@ -240,7 +240,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.sm,
     padding: spacing.sm,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  dot: { width: 8, height: 8, borderRadius: radius.pill },
   errorText: { ...typography.caption, color: colors.text, flex: 1, lineHeight: 17 },
   primaryButton: {
     backgroundColor: colors.accent,
@@ -251,7 +251,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.7 },
-  primaryButtonText: { ...typography.body, fontWeight: '700', color: colors.onAccent },
+  primaryButtonText: { ...typography.body, fontFamily: fonts.bold, color: colors.onAccent },
   switchText: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
-  switchLink: { color: colors.accent, fontWeight: '600' },
+  switchLink: { color: colors.accent, fontFamily: fonts.semiBold },
 });

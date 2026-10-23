@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert } from '../types';
 
@@ -53,8 +53,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
   },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  dot: { width: 10, height: 10, borderRadius: radius.pill },
   textGroup: { flex: 1 },
-  headline: { ...typography.body, color: colors.text, fontWeight: '700' },
+  headline: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
   subtext: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
 });

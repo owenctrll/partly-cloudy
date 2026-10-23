@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert, WeatherSnapshot } from '../types';
 
@@ -91,7 +91,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     ...typography.body,
     color: colors.textMuted,
     marginTop: spacing.xs,
-    fontStyle: 'italic',
+    fontFamily: fonts.italic,
   },
   alertPill: {
     marginTop: spacing.sm,
@@ -101,5 +101,5 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     alignSelf: 'flex-start',
     backgroundColor: colors.surfaceAlt,
   },
-  alertText: { ...typography.caption, fontWeight: '700' },
+  alertText: { ...typography.caption, fontFamily: fonts.bold },
 });

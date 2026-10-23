@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { Chevron } from '../components/Chevron';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchAlertHistory, fetchWeather } from '../services/weather';
@@ -95,7 +96,7 @@ export function DetailScreen({ navigation, route }: Props) {
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
-                    <Text style={styles.backButtonText}>{'<'}</Text>
+                    <Chevron direction="left" color={colors.text} />
                 </Pressable>
             </View>
 
@@ -247,11 +248,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
     headerRow: { flexDirection: 'row' },
     backButton: {
-        width: 36, height: 36, borderRadius: 18,
+        width: 36, height: 36, borderRadius: radius.pill,
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         alignItems: 'center', justifyContent: 'center',
     },
-    backButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
     titleBlock: { gap: 4 },
     cityTitle: { ...typography.h1, color: colors.text },
     mutedCaption: { ...typography.caption, color: colors.textMuted },
@@ -260,7 +260,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         borderTopWidth: 3, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
     },
     alertEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    eyebrow: { ...typography.caption, color: colors.textMuted, fontWeight: '700', letterSpacing: 1 },
+    eyebrow: { ...typography.caption, fontFamily: fonts.bold, letterSpacing: 1, color: colors.textMuted },
     alertHeadline: { ...typography.h2, color: colors.text },
     alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
     alertSection: { gap: 4 },
@@ -270,13 +270,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
     },
     instructionParagraph: { marginTop: spacing.xs },
-    dot: { width: 8, height: 8, borderRadius: 4 },
+    dot: { width: 8, height: 8, borderRadius: radius.pill },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md, padding: spacing.lg, gap: spacing.md,
     },
     heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    tempText: { fontSize: 52, fontWeight: '700', color: colors.text },
+    tempText: { ...typography.display, color: colors.text },
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
     // Two columns flush with both edges of the card; the 3% left between
     // them is about the same as the row gap.
@@ -285,53 +285,53 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         width: '48.5%', backgroundColor: colors.surfaceAlt, borderRadius: radius.sm,
         padding: spacing.sm, gap: 2,
     },
-    statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1, color: colors.textMuted },
-    statValue: { ...typography.body, fontWeight: '600', color: colors.text },
+    statLabel: { ...typography.micro, color: colors.textMuted },
+    statValue: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     forecastSection: { gap: spacing.sm },
     forecastHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
-    tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 20, padding: 3, gap: 2 },
-    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 17 },
+    sectionLabel: { ...typography.label, color: colors.textMuted },
+    tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
+    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: radius.pill },
     tabButtonActive: { backgroundColor: colors.surface },
-    tabButtonText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+    tabButtonText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.textMuted },
     tabButtonTextActive: { color: colors.text },
     hourCard: {
         width: 68, alignItems: 'center', gap: 6, backgroundColor: colors.surface,
         borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
         padding: spacing.sm, marginRight: spacing.sm,
     },
-    hourLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted },
-    conditionLabel: { fontSize: 11, color: colors.text },
-    hourTemp: { fontSize: 14, fontWeight: '700', color: colors.text },
-    mutedSmall: { fontSize: 11, color: colors.textMuted },
+    hourLabel: { ...typography.micro, letterSpacing: 0, color: colors.textMuted },
+    conditionLabel: { ...typography.caption, color: colors.text },
+    hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
+    mutedSmall: { ...typography.caption, color: colors.textMuted },
     dayRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
         paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
     },
-    dayLabel: { ...typography.body, fontWeight: '600', color: colors.text, width: 52 },
-    dayTemps: { marginLeft: 'auto' },
-    dayHi: { fontWeight: '700', color: colors.text },
+    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 52 },
+    dayTemps: { ...typography.body, marginLeft: 'auto' },
+    dayHi: { fontFamily: fonts.bold, color: colors.text },
     aiSummaryCard: {
         backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent,
         borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
     },
-    aiEyebrow: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: colors.accent },
-    aiPlaceholderText: { ...typography.body, color: colors.textMuted, fontStyle: 'italic', lineHeight: 20 },
+    aiEyebrow: { ...typography.label, letterSpacing: 1, color: colors.accent },
+    aiPlaceholderText: { ...typography.body, fontFamily: fonts.italic, color: colors.textMuted, lineHeight: 20 },
     historySection: { gap: spacing.xs },
     historyRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
         paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
     },
     historyTextGroup: { flex: 1, gap: 2 },
-    historyHeadline: { ...typography.body, fontWeight: '600', color: colors.text },
+    historyHeadline: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     deleteButton: {
         borderWidth: 1, borderColor: colors.severity.extreme, borderRadius: radius.md,
         paddingVertical: spacing.sm + 4, alignItems: 'center',
     },
     deleteButtonPressed: { opacity: 0.7 },
-    deleteButtonText: { ...typography.body, fontWeight: '600', color: colors.severity.extreme },
+    deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
     expiredTag: {
-        fontSize: 10, fontWeight: '600', color: colors.textMuted, backgroundColor: colors.surfaceAlt,
-        borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8,
+        ...typography.micro, fontFamily: fonts.semiBold, letterSpacing: 0, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
+        borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8,
     },
 });
