@@ -10,6 +10,7 @@ package backend.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,36 @@ public class LocationIQService {
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    // LocationIQ returns full state names; the app saves and shows
+    // two-letter codes (e.g. "Stillwater, OK").
+    private static final Map<String, String> STATE_CODES = Map.ofEntries(
+            Map.entry("Alabama", "AL"), Map.entry("Alaska", "AK"),
+            Map.entry("Arizona", "AZ"), Map.entry("Arkansas", "AR"),
+            Map.entry("California", "CA"), Map.entry("Colorado", "CO"),
+            Map.entry("Connecticut", "CT"), Map.entry("Delaware", "DE"),
+            Map.entry("District of Columbia", "DC"), Map.entry("Florida", "FL"),
+            Map.entry("Georgia", "GA"), Map.entry("Hawaii", "HI"),
+            Map.entry("Idaho", "ID"), Map.entry("Illinois", "IL"),
+            Map.entry("Indiana", "IN"), Map.entry("Iowa", "IA"),
+            Map.entry("Kansas", "KS"), Map.entry("Kentucky", "KY"),
+            Map.entry("Louisiana", "LA"), Map.entry("Maine", "ME"),
+            Map.entry("Maryland", "MD"), Map.entry("Massachusetts", "MA"),
+            Map.entry("Michigan", "MI"), Map.entry("Minnesota", "MN"),
+            Map.entry("Mississippi", "MS"), Map.entry("Missouri", "MO"),
+            Map.entry("Montana", "MT"), Map.entry("Nebraska", "NE"),
+            Map.entry("Nevada", "NV"), Map.entry("New Hampshire", "NH"),
+            Map.entry("New Jersey", "NJ"), Map.entry("New Mexico", "NM"),
+            Map.entry("New York", "NY"), Map.entry("North Carolina", "NC"),
+            Map.entry("North Dakota", "ND"), Map.entry("Ohio", "OH"),
+            Map.entry("Oklahoma", "OK"), Map.entry("Oregon", "OR"),
+            Map.entry("Pennsylvania", "PA"), Map.entry("Rhode Island", "RI"),
+            Map.entry("South Carolina", "SC"), Map.entry("South Dakota", "SD"),
+            Map.entry("Tennessee", "TN"), Map.entry("Texas", "TX"),
+            Map.entry("Utah", "UT"), Map.entry("Vermont", "VT"),
+            Map.entry("Virginia", "VA"), Map.entry("Washington", "WA"),
+            Map.entry("West Virginia", "WV"), Map.entry("Wisconsin", "WI"),
+            Map.entry("Wyoming", "WY"));
+
     public List<LocationIQResult> searchLocations(String query) {
         if (query == null || query.isBlank()) {
             throw new IllegalArgumentException(
@@ -47,6 +78,10 @@ public class LocationIQService {
                 .queryParam("format", "json")
                 .queryParam("limit", 5)
                 .queryParam("countrycodes", "us")
+                // Include the address breakdown, and always fill
+                // address.city (from town/village/etc. when there's no city).
+                .queryParam("addressdetails", 1)
+                .queryParam("normalizecity", 1)
                 .build()
                 .encode()
                 .toUriString();
@@ -72,10 +107,20 @@ public class LocationIQService {
                 JsonNode latNode = result.path("lat");
                 JsonNode lonNode = result.path("lon");
                 JsonNode nameNode = result.path("display_name");
+                JsonNode cityNode = result.path("address").path("city");
+                JsonNode stateNode = result.path("address").path("state");
+                JsonNode placeIdNode = result.path("place_id");
 
                 if (latNode.isMissingNode() || latNode.isNull()
                         || lonNode.isMissingNode() || lonNode.isNull()
                         || nameNode.isMissingNode() || nameNode.isNull()) {
+                    continue;
+                }
+
+                // Skip results that can't be saved as a city, such as a
+                // whole state or county.
+                String stateCode = STATE_CODES.get(stateNode.asText(""));
+                if (cityNode.asText("").isBlank() || stateCode == null) {
                     continue;
                 }
 
@@ -90,7 +135,8 @@ public class LocationIQService {
                 }
 
                 locations.add(new LocationIQResult(
-                        nameNode.asText(), latitude, longitude));
+                        nameNode.asText(), cityNode.asText(), stateCode,
+                        placeIdNode.asText(""), latitude, longitude));
             }
 
             return locations;

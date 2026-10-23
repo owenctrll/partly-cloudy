@@ -19,8 +19,10 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 // this doesn't).
 //
 // Alerts and weather are live from NWS via the backend (services/weather.ts),
-// loaded on mount and on pull-to-refresh. Locations (the four defaults) are
-// still mock — see src/mocks/dashboardMockData.ts.
+// loaded on mount and on pull-to-refresh. Locations start as the four mock
+// defaults (src/mocks/dashboardMockData.ts); cities added from the search
+// screen are saved to the backend but only shown until the app restarts,
+// since the list isn't loaded from GET /api/locations yet.
 //
 // STILL OPEN: 5+ saved locations — long scroll vs. collapsing no-alert
 // cities. Sorting below works either way.
@@ -64,6 +66,16 @@ export function DashboardScreen() {
       navigation.setParams({ removedLocationId: undefined });
     }
   }, [removedLocationId, navigation]);
+
+  // Saved from the search screen, which pops back here with it. Cleared
+  // like removedLocationId above.
+  const addedLocation = route.params?.addedLocation;
+  useEffect(() => {
+    if (addedLocation) {
+      setLocations(prev => (prev.some(loc => loc.id === addedLocation.id) ? prev : [...prev, addedLocation]));
+      navigation.setParams({ addedLocation: undefined });
+    }
+  }, [addedLocation, navigation]);
 
   // TEMP (testing delete, until location search can add cities): re-adds
   // the four default locations in the backend, then shows them again.
@@ -116,12 +128,10 @@ export function DashboardScreen() {
   const openDetail = (location: SavedLocation) =>
     navigation.navigate('LocationDetail', { location, alert: alerts[location.id], weather: weather[location.id] });
 
-  const handleAddLocationPress = () => {
-    Alert.alert(
-      'Not wired yet',
-      'Location search will connect once the backend location-search endpoint and API key handling are decided with the team.',
-    );
-  };
+  const handleAddLocationPress = () =>
+    navigation.navigate('AddLocation', {
+      savedCities: locations.map(({ city, state }) => ({ city, state })),
+    });
 
   return (
     <View style={styles.container}>
@@ -176,11 +186,14 @@ export function DashboardScreen() {
         </Text>
       )}
 
-      <View style={styles.searchPlaceholder}>
-        <Text onPress={handleAddLocationPress} style={styles.searchPlaceholderText}>
-          + Search a US city to add (Sprint 3)
-        </Text>
-      </View>
+      <Pressable
+        onPress={handleAddLocationPress}
+        style={({ pressed }) => [styles.searchPlaceholder, pressed && styles.themeTogglePressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Search a US city to add"
+      >
+        <Text style={styles.searchPlaceholderText}>+ Search a US city to add</Text>
+      </Pressable>
 
       {__DEV__ && defaultsMissing && (
         <Pressable

@@ -1,7 +1,9 @@
 import { getIdToken } from './auth';
 import { MOCK_LOCATIONS } from '../mocks/dashboardMockData';
+import type { SavedLocation } from '../types';
 
-// Saved-location calls to the backend (backend/.../LocationController.java).
+// Saved-location calls to the backend (backend/.../LocationController.java),
+// plus city search (backend/.../controller/LocationIQController.java).
 
 const BASE_URL = 'http://10.0.2.2:8080';
 
@@ -17,6 +19,59 @@ interface BackendLocation {
 
 async function authHeaders(): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${await getIdToken()}` };
+}
+
+// One match from GET /api/locations/search. state is the two-letter code;
+// displayName is LocationIQ's full name, e.g. "Stillwater, Payne County,
+// Oklahoma, United States".
+export interface LocationSearchResult {
+  displayName: string;
+  city: string;
+  state: string;
+  placeId: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** Up to 5 US cities matching the query. Throws if the request fails. */
+export async function searchLocations(query: string): Promise<LocationSearchResult[]> {
+  const response = await fetch(
+    `${BASE_URL}/api/locations/search?query=${encodeURIComponent(query)}`,
+  );
+  if (!response.ok) {
+    throw new Error(`GET /api/locations/search failed (${response.status})`);
+  }
+  return (await response.json()) as LocationSearchResult[];
+}
+
+/**
+ * Saves a search result as one of the signed-in user's locations and
+ * returns it in the app's shape. Throws if not signed in or the POST fails.
+ */
+export async function addLocation(result: LocationSearchResult): Promise<SavedLocation> {
+  const response = await fetch(`${BASE_URL}/api/locations`, {
+    method: 'POST',
+    headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      placeId: result.placeId,
+      cityName: result.city,
+      stateName: result.state,
+      latitude: result.latitude,
+      longitude: result.longitude,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`POST /api/locations failed (${response.status})`);
+  }
+  const { locationId } = (await response.json()) as { locationId: string };
+  return {
+    id: locationId,
+    city: result.city,
+    state: result.state,
+    latitude: result.latitude,
+    longitude: result.longitude,
+    notificationsEnabled: true,
+  };
 }
 
 /**
