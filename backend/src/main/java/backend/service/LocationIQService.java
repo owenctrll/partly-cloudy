@@ -8,6 +8,7 @@
 
 package backend.service;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,7 +72,9 @@ public class LocationIQService {
                     "Location search must be 200 characters or fewer.");
         }
 
-        String url = UriComponentsBuilder
+        // Passed to RestTemplate as a URI, not a String: a String is treated
+        // as a template and encoded again ("New York" -> New%2520York).
+        URI url = UriComponentsBuilder
                 .fromUriString("https://us1.locationiq.com/v1/search")
                 .queryParam("key", apiKey)
                 .queryParam("q", query.trim())
@@ -84,7 +87,7 @@ public class LocationIQService {
                 .queryParam("normalizecity", 1)
                 .build()
                 .encode()
-                .toUriString();
+                .toUri();
 
         try {
             String response = restTemplate.getForObject(
