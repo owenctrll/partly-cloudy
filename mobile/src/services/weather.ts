@@ -169,7 +169,7 @@ interface BackendWeatherResponse {
   stationDistanceKm: number | null;
   sunrise: string | null;
   sunset: string | null;
-  hourlyForecast: BackendForecastPeriod[] | null; // next 8 hours
+  hourlyForecast: BackendForecastPeriod[] | null; // next 24 hours
   dailyForecast: BackendForecastPeriod[] | null; // daytime periods only, up to 7
 }
 

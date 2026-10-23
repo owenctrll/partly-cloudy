@@ -392,7 +392,7 @@ public class ForecastService {
                         period.setIcon(getText(source, "icon"));
 
                         periods.add(period);
-                        if (hourly && periods.size() >= 8) {
+                        if (hourly && periods.size() >= 24) {
                                 break;
                         }
                 }
