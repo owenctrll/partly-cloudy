@@ -21,9 +21,6 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 // loaded once saved locations arrive and on pull-to-refresh. Saved
 // locations come from GET /api/locations (locations/LocationsContext.tsx)
 // and reload on pull-to-refresh too.
-//
-// STILL OPEN: 5+ saved locations — long scroll vs. collapsing no-alert
-// cities. Sorting below works either way.
 
 type DashboardNavProp = NativeStackNavigationProp<RootStackParamList, 'Dashboard'>;
 
