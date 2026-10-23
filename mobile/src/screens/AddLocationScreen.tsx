@@ -3,12 +3,13 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextIn
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
-import { addLocation, searchLocations, type LocationSearchResult } from '../services/locations';
+import { searchLocations, type LocationSearchResult } from '../services/locations';
+import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 // SPRINT 3: location search. Searches US cities through the backend
 // (LocationIQ), and tapping a result saves it with POST /api/locations,
-// then pops back to the dashboard with the new location.
+// then goes back to the dashboard, which shows it.
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddLocation'>;
 
@@ -17,10 +18,10 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AddLocation'>;
 const SEARCH_DELAY_MS = 400;
 const MIN_QUERY_LENGTH = 3;
 
-export function AddLocationScreen({ navigation, route }: Props) {
+export function AddLocationScreen({ navigation }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const { savedCities } = route.params;
+  const { locations, add } = useLocations();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LocationSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -61,14 +62,14 @@ export function AddLocationScreen({ navigation, route }: Props) {
   }, [trimmed]);
 
   const isSaved = (result: LocationSearchResult) =>
-    savedCities.some(c => c.city === result.city && c.state === result.state);
+    locations.some(loc => loc.city === result.city && loc.state === result.state);
 
   const handleSelect = async (result: LocationSearchResult) => {
     if (addingPlaceId) return;
     setAddingPlaceId(result.placeId);
     try {
-      const location = await addLocation(result);
-      navigation.popTo('Dashboard', { addedLocation: location });
+      await add(result);
+      navigation.goBack();
     } catch (e) {
       console.warn('Couldn’t add location', e);
       Alert.alert('Couldn’t add location', 'Make sure you’re signed in and the backend is running.');

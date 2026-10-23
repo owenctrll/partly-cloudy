@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { MOCK_ALERT_HISTORY } from '../mocks/locationDetailMockData';
 import { fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
+import { useLocations } from '../locations/LocationsContext';
 import type { LocationWeather } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
@@ -42,6 +43,7 @@ export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme();
     const styles = useThemedStyles(makeStyles);
     const { location, alert } = route.params;
+    const { remove: removeLocation } = useLocations();
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
     const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);
     const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -196,9 +198,10 @@ export function DetailScreen({ navigation, route }: Props) {
 
             <Pressable
                 onPress={() =>
-                    confirmDeleteLocation(location, () =>
-                        navigation.popTo('Dashboard', { removedLocationId: location.id }),
-                    )
+                    confirmDeleteLocation(location, () => {
+                        removeLocation(location.id);
+                        navigation.popTo('Dashboard');
+                    })
                 }
                 style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
                 accessibilityRole="button"

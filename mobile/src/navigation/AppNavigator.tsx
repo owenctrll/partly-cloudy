@@ -9,17 +9,12 @@ import { useTheme } from '../theme/ThemeContext';
 import { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
 export type RootStackParamList = {
-    // removedLocationId: set by the detail screen after deleting a location,
-    // so the dashboard drops that card. addedLocation: set by the search
-    // screen after saving one, so the dashboard shows it.
-    Dashboard: { removedLocationId?: string; addedLocation?: SavedLocation } | undefined;
+    Dashboard: undefined;
     // alert/weather: the location's top live alert and weather, passed from
     // the dashboard so the detail screen doesn't refetch them.
     LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather };
     Settings: undefined;
-    // savedCities: what's already on the dashboard, so those results show
-    // as added instead of saving a duplicate.
-    AddLocation: { savedCities: { city: string; state: string }[] };
+    AddLocation: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

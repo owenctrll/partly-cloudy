@@ -6,7 +6,7 @@ import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContex
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { getCurrentUser, signOut } from '../services/auth';
 import { severityRank } from '../utils/severity';
-import { MOCK_LOCATIONS } from '../mocks/dashboardMockData';
+import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { AlertSeverity } from '../types';
 import { version as appVersion } from '../../package.json';
@@ -15,8 +15,7 @@ import { version as appVersion } from '../../package.json';
 //
 // Notification choices are saved on-device only (see
 // NotificationSettingsContext) — nothing delivers notifications yet.
-// Locations are the dashboard's mock defaults until saved locations come
-// from Firestore.
+// Locations are the user's saved locations (locations/LocationsContext).
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -53,6 +52,7 @@ export function SettingsScreen({ navigation }: Props) {
     isLocationEnabled,
   } = useNotificationSettings();
   const user = getCurrentUser();
+  const { locations } = useLocations();
   const notificationsOff = !settings.enabled;
 
   // Dark surfaces would hide the thumb, so use the light text color there.
@@ -211,7 +211,12 @@ export function SettingsScreen({ navigation }: Props) {
       <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
         <Text style={styles.sectionLabel}>LOCATIONS</Text>
         <View style={styles.card}>
-          {MOCK_LOCATIONS.map((location, index) => (
+          {locations.length === 0 && (
+            <View style={styles.row}>
+              <Text style={styles.rowCaption}>No saved locations yet.</Text>
+            </View>
+          )}
+          {locations.map((location, index) => (
             <View key={location.id} style={[styles.row, index > 0 && styles.rowDivider]}>
               <Text style={styles.rowLabel}>{location.city}, {location.state}</Text>
               <Switch
