@@ -12,9 +12,9 @@ export const darkColors = {
     extreme: '#F0576F',
     severe: '#F5895A',
     moderate: '#E3B94F',
-    // Violet, not green: green reads as "all clear", and blue would blur
-    // with the accent used for buttons and links.
-    minor: '#A99BE0',
+    // Cool gray, not green: green reads as "all clear". Cool so it doesn't
+    // blend into the warm textMuted.
+    minor: '#A3A9B0',
   },
 };
 
@@ -38,7 +38,7 @@ export const lightColors: ThemeColors = {
     extreme: '#C2233D',
     severe: '#A54A19',
     moderate: '#7A610E',
-    minor: '#62509F',
+    minor: '#5E656D',
   },
 };
 
