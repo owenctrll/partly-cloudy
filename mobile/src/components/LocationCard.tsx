@@ -21,8 +21,11 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
       style={({ pressed }) => [
         styles.card,
         activeAlert && {
-          borderLeftWidth: 4,
+          borderLeftWidth: ALERT_BORDER_WIDTH,
           borderLeftColor: colors.severity[activeAlert.severity],
+          // Take the wider border out of the padding so the text lines up
+          // with cards that have no alert.
+          paddingLeft: spacing.md - (ALERT_BORDER_WIDTH - 1),
         },
         pressed && styles.pressed,
       ]}
@@ -59,6 +62,8 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
     </Pressable>
   );
 }
+
+const ALERT_BORDER_WIDTH = 4;
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {

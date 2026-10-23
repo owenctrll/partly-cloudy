@@ -82,7 +82,7 @@ export function AddLocationScreen({ navigation }: Props) {
     result.displayName
       .split(', ')
       .slice(1)
-      .filter(part => part !== 'United States')
+      .filter(part => part !== 'USA' && part !== 'United States')
       .join(', ');
 
   let emptyMessage = '';

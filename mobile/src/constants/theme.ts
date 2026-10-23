@@ -30,11 +30,13 @@ export const lightColors: ThemeColors = {
   text: '#2A241D',
   textMuted: '#6E6253',
   border: '#DCD1BF',
+  // Each at least 4.5:1 on surfaceAlt (alert pills), so pill text passes
+  // WCAG AA; higher on background and surface.
   severity: {
-    extreme: '#C8243F',
-    severe: '#B9531C',
-    moderate: '#8F7110',
-    minor: '#2E7F4F',
+    extreme: '#C2233D',
+    severe: '#A54A19',
+    moderate: '#7A610E',
+    minor: '#297247',
   },
 };
 

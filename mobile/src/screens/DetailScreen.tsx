@@ -278,9 +278,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     tempText: { fontSize: 52, fontWeight: '700', color: colors.text },
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
-    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    // Two columns flush with both edges of the card; the 3% left between
+    // them is about the same as the row gap.
+    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
     statChip: {
-        width: '47%', backgroundColor: colors.surfaceAlt, borderRadius: radius.sm,
+        width: '48.5%', backgroundColor: colors.surfaceAlt, borderRadius: radius.sm,
         padding: spacing.sm, gap: 2,
     },
     statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1, color: colors.textMuted },

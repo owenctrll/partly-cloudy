@@ -265,7 +265,14 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
     { label: 'Sunrise', value: formatClockTime(raw.sunrise) },
     { label: 'Sunset', value: formatClockTime(raw.sunset) },
     { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE },
-  ];
+  ].filter(stat => stat.value !== NO_VALUE); // a tile with just "—" isn't worth showing
+
+  // If a missing stat above them pushed Sunrise into the right column, move
+  // the stat before Sunrise to after Sunset so the pair shares a row again.
+  const sunrise = stats.findIndex(stat => stat.label === 'Sunrise');
+  if (sunrise % 2 === 1 && stats[sunrise + 1]?.label === 'Sunset') {
+    stats.splice(sunrise + 1, 0, ...stats.splice(sunrise - 1, 1));
+  }
 
   const hourly: HourlyForecast[] = hourlyRaw
     .filter(period => period.temperature !== null)

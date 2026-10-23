@@ -57,7 +57,9 @@ export function SettingsScreen({ navigation }: Props) {
 
   // Dark surfaces would hide the thumb, so use the light text color there.
   const switchColors = {
-    trackColor: { false: colors.border, true: colors.accent },
+    // textMuted, not border, so an off switch is still visible (border is
+    // only ~1.3:1 against the card).
+    trackColor: { false: colors.textMuted, true: colors.accent },
     thumbColor: scheme === 'dark' ? colors.text : colors.surface,
   };
 
