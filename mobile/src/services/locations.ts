@@ -94,14 +94,16 @@ export async function fetchLocations(): Promise<SavedLocation[]> {
 }
 
 /**
- * Removes a saved location for the signed-in user. Should throw on failure
- * so the dashboard can keep the card and show an error.
- *
- * TODO(backend): wire to DELETE /api/locations/{locationId} with the
- * Firebase ID token as `Authorization: Bearer <token>` (expects 204). Until
- * then this resolves immediately and the card is only removed locally — it
- * comes back the next time locations load (pull-to-refresh or relaunch).
+ * Removes a saved location for the signed-in user. Throws on failure so the
+ * caller can keep the location and show an error. A 404 counts as success —
+ * it's already gone.
  */
 export async function deleteLocation(locationId: string): Promise<void> {
-  console.log(`deleteLocation(${locationId}) — not wired to the backend yet`);
+  const response = await fetch(`${BASE_URL}/api/locations/${encodeURIComponent(locationId)}`, {
+    method: 'DELETE',
+    headers: await authHeaders(),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`DELETE /api/locations/${locationId} failed (${response.status})`);
+  }
 }

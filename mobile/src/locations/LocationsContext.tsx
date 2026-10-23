@@ -13,8 +13,8 @@ interface LocationsContextValue {
   reload: () => Promise<void>;
   // POSTs a search result, then shows it. Throws if the save fails.
   add: (result: LocationSearchResult) => Promise<void>;
-  // Local only: deleteLocation is still a stub, so the location comes back
-  // on the next reload.
+  // Drops it from the list. Call after deleteLocation succeeds (see
+  // utils/confirmDeleteLocation.ts).
   remove: (locationId: string) => void;
 }
 
