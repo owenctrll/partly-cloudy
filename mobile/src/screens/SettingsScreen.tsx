@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
-import { fetchBackendUser, getCurrentUser, signOut } from '../services/auth';
+import { fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
 import { severityRank } from '../utils/severity';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -61,6 +61,35 @@ export function SettingsScreen({ navigation }: Props) {
       .then(profile => setDisplayName(profile.displayName || null))
       .catch(e => console.warn('Couldn’t load profile', e));
   }, []);
+
+  // Name editing. Only offered once the profile has loaded — without one,
+  // PUT /api/users/me would 404.
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  const startEditingName = () => {
+    setNameDraft(displayName ?? '');
+    setEditingName(true);
+  };
+
+  const saveName = async () => {
+    const trimmed = nameDraft.trim();
+    if (!trimmed || trimmed === displayName) {
+      setEditingName(false);
+      return;
+    }
+    setSavingName(true);
+    try {
+      await updateBackendDisplayName(trimmed);
+      setDisplayName(trimmed);
+      setEditingName(false);
+    } catch (e) {
+      Alert.alert('Couldn’t change name', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingName(false);
+    }
+  };
   const { locations } = useLocations();
   const notificationsOff = !settings.enabled;
 
@@ -102,12 +131,46 @@ export function SettingsScreen({ navigation }: Props) {
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
         <View style={styles.card}>
-          <View style={styles.row}>
-            <Text style={styles.rowLabel}>Name</Text>
-            <Text style={styles.rowValue} numberOfLines={1}>
-              {displayName || user?.displayName || '—'}
-            </Text>
-          </View>
+          {editingName ? (
+            <View style={styles.row}>
+              <TextInput
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                onSubmitEditing={saveName}
+                placeholder="Your name"
+                placeholderTextColor={colors.textMuted}
+                style={styles.nameInput}
+                autoFocus
+                editable={!savingName}
+                returnKeyType="done"
+                accessibilityLabel="Name"
+              />
+              <Pressable onPress={() => setEditingName(false)} disabled={savingName} accessibilityRole="button">
+                <Text style={styles.rowAction}>Cancel</Text>
+              </Pressable>
+              <Pressable onPress={saveName} disabled={savingName || !nameDraft.trim()} accessibilityRole="button">
+                <Text style={[styles.rowAction, styles.rowActionPrimary, (savingName || !nameDraft.trim()) && styles.disabled]}>
+                  {savingName ? 'Saving…' : 'Save'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={startEditingName}
+              disabled={displayName === null}
+              style={styles.row}
+              accessibilityRole="button"
+              accessibilityLabel={`Name, ${displayName || 'not set'}${displayName !== null ? ', edit' : ''}`}
+            >
+              <Text style={styles.rowLabel}>Name</Text>
+              <View style={styles.rowValueGroup}>
+                <Text style={styles.rowValue} numberOfLines={1}>
+                  {displayName || user?.displayName || '—'}
+                </Text>
+                {displayName !== null && <Text style={[styles.rowAction, styles.rowActionPrimary]}>Edit</Text>}
+              </View>
+            </Pressable>
+          )}
           <View style={[styles.row, styles.rowDivider]}>
             <Text style={styles.rowLabel}>Email</Text>
             <Text style={styles.rowValue} numberOfLines={1}>
@@ -302,6 +365,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   rowLabel: { ...typography.body, color: colors.text },
   rowValue: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
   rowCaption: { ...typography.caption, color: colors.textMuted },
+  rowValueGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  rowAction: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
+  rowActionPrimary: { color: colors.accent },
+  nameInput: { ...typography.body, color: colors.text, flex: 1, paddingVertical: 0 },
   tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
   tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill },
   severityButton: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
