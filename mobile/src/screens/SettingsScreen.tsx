@@ -114,7 +114,9 @@ export function SettingsScreen({ navigation }: Props) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    // "handled" so Save/Cancel work on the first tap while the name
+    // keyboard is open, instead of the tap just closing the keyboard.
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <Pressable
           onPress={() => navigation.goBack()}
