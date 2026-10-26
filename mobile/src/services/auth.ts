@@ -150,6 +150,29 @@ export const createBackendUser = async (displayName: string) => {
   return responseData;
 };
 
+// Gets the signed-in user's profile from the backend Firestore database.
+// The name entered at sign-up is stored there as displayName.
+export const fetchBackendUser = async () => {
+
+  // Get the Firebase ID token for the currently signed-in user.
+  const token = await getIdToken();
+
+  // GET /api/users/me finds the user from the token, not the URL.
+  const response = await fetch(
+    'http://10.0.2.2:8080/api/users/me',
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+
+  // 404 means this account has no profile document yet.
+  if (!response.ok) {
+    throw new Error(`Could not load backend user (${response.status}).`);
+  }
+
+  return (await response.json()) as { displayName?: string; email?: string };
+};
+
 // async --> process that takes time to complete, so we don't want to block the rest of the app while waiting for it to finish. Instead, we "await" the result and continue when it's ready
 // await --> pauses the execution of the function until the asynchronous operation is complete. It allows us to write asynchronous code in a more synchronous style, making it easier to read and understand.
 

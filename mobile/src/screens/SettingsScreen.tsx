@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
-import { getCurrentUser, signOut } from '../services/auth';
+import { fetchBackendUser, getCurrentUser, signOut } from '../services/auth';
 import { severityRank } from '../utils/severity';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -53,6 +53,14 @@ export function SettingsScreen({ navigation }: Props) {
     isLocationEnabled,
   } = useNotificationSettings();
   const user = getCurrentUser();
+  // The sign-up name lives in the backend profile, not on the Firebase
+  // account, so load it from there.
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  useEffect(() => {
+    fetchBackendUser()
+      .then(profile => setDisplayName(profile.displayName || null))
+      .catch(e => console.warn('Couldn’t load profile', e));
+  }, []);
   const { locations } = useLocations();
   const notificationsOff = !settings.enabled;
 
@@ -97,7 +105,7 @@ export function SettingsScreen({ navigation }: Props) {
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Name</Text>
             <Text style={styles.rowValue} numberOfLines={1}>
-              {user?.displayName || '—'}
+              {displayName || user?.displayName || '—'}
             </Text>
           </View>
           <View style={[styles.row, styles.rowDivider]}>
