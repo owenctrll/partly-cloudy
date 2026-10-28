@@ -52,17 +52,26 @@ interface Props {
   onSky?: boolean; // drawn on a SkyCard rather than the theme's surface
 }
 
+// The sun's rays spin through a full turn every 6 seconds, which is a lot of
+// motion with several suns on screen. In lists the sun holds still; on the
+// sky card it turns at a third of the speed.
+const HAS_SUN = new Set<WeatherCondition>(['clear-day', 'partly-cloudy-day']);
+const SLOW_SUN_MS = 18000;
+
 export function WeatherIcon({ condition, size, onSky }: Props) {
   const { scheme } = useTheme();
   const source = scheme === 'light' && !onSky ? LIGHT_THEME[condition] : STOCK[condition];
+  const still = HAS_SUN.has(condition) && !onSky;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={CONDITION_LABELS[condition]}>
       <LottieView
         // Remount when the icon changes so the new animation starts cleanly.
         key={`${condition}-${scheme}-${onSky ? 'sky' : 'surface'}`}
         source={source}
-        autoPlay
-        loop
+        autoPlay={!still}
+        loop={!still}
+        progress={still ? 0 : undefined}
+        duration={HAS_SUN.has(condition) && onSky ? SLOW_SUN_MS : undefined}
         style={{ width: size, height: size }}
       />
     </View>

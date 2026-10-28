@@ -84,6 +84,12 @@ export function DetailScreen({ navigation, route }: Props) {
     else if (history.length === 0) historyMessage = 'No alerts in the past 7 days.';
 
     const snapshot = weather?.snapshot;
+    // Today's high and low; an evening "Tonight" card has only the low.
+    const today = weather?.daily[0];
+    const todayRange = [
+        today?.highF !== undefined ? `H ${today.highF}°` : '',
+        today?.lowF !== undefined ? `L ${today.lowF}°` : '',
+    ].filter(Boolean).join(' · ');
     const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
 
     return (
@@ -94,10 +100,34 @@ export function DetailScreen({ navigation, route }: Props) {
                 </Pressable>
             </View>
 
-            <View style={styles.titleBlock}>
-                <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
-                {snapshot && <Text style={styles.mutedCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>}
-            </View>
+            {snapshot ? (
+                <SkyCard condition={snapshot.condition}>
+                    <View style={styles.skyContent}>
+                        <View style={styles.skyHeader}>
+                            <Text style={styles.skyCity}>{location.city}, {location.state}</Text>
+                            <Text style={styles.skyCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>
+                        </View>
+                        <View style={styles.skyRow}>
+                            <WeatherIcon condition={snapshot.condition} size={96} onSky />
+                            <View style={styles.skyTextGroup}>
+                                <Text style={styles.skyTemp}>{snapshot.temperatureF}°</Text>
+                                <Text style={styles.skyForecast}>{snapshot.shortForecast}</Text>
+                                {todayRange !== '' && <Text style={styles.skyCaption}>{todayRange}</Text>}
+                            </View>
+                        </View>
+                    </View>
+                </SkyCard>
+            ) : (
+                <>
+                    <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
+                    <View style={styles.heroCard}>
+                        <View style={styles.heroTopRow}>
+                            <Text style={styles.tempText}>--</Text>
+                            <Text style={styles.heroForecastText}>{weatherMessage}</Text>
+                        </View>
+                    </View>
+                </>
+            )}
 
             {alert && (
                 <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
@@ -131,25 +161,6 @@ export function DetailScreen({ navigation, route }: Props) {
                         </View>
                     )}
                     <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
-                </View>
-            )}
-
-            {snapshot ? (
-                <SkyCard condition={snapshot.condition}>
-                    <View style={styles.skyRow}>
-                        <WeatherIcon condition={snapshot.condition} size={96} onSky />
-                        <View style={styles.skyTextGroup}>
-                            <Text style={styles.skyTemp}>{snapshot.temperatureF}°</Text>
-                            <Text style={styles.skyForecast}>{snapshot.shortForecast}</Text>
-                        </View>
-                    </View>
-                </SkyCard>
-            ) : (
-                <View style={styles.heroCard}>
-                    <View style={styles.heroTopRow}>
-                        <Text style={styles.tempText}>--</Text>
-                        <Text style={styles.heroForecastText}>{weatherMessage}</Text>
-                    </View>
                 </View>
             )}
 
@@ -263,7 +274,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         alignItems: 'center', justifyContent: 'center',
     },
-    titleBlock: { gap: 4 },
     cityTitle: { ...typography.h1, color: colors.text },
     mutedCaption: { ...typography.caption, color: colors.textMuted },
     alertCard: {
@@ -288,7 +298,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     },
     heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     tempText: { ...typography.display, color: colors.text },
-    skyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+    // SkyCard keeps its glow and details placed for an icon at the bottom
+    // left with this padding; move both together.
+    skyContent: { padding: spacing.md, gap: spacing.sm },
+    skyHeader: { gap: 2 },
+    skyCity: { ...typography.h1, ...skyText },
+    skyCaption: { ...typography.caption, ...skyText, opacity: 0.85 },
+    skyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     skyTextGroup: { flex: 1, gap: 2 },
     skyTemp: { ...typography.display, ...skyText },
     skyForecast: { ...typography.body, fontFamily: fonts.semiBold, ...skyText },
