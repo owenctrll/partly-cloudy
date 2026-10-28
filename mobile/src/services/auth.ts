@@ -17,6 +17,7 @@ import {
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
 } from '@react-native-firebase/auth';
+import { API_BASE_URL } from '../constants/api';
 
 // Get the Firebase Authentication instance for the default Firebase app.
 const auth = getAuth();
@@ -116,7 +117,7 @@ export const createBackendUser = async (displayName: string) => {
 
   // Send the Firebase ID token to the Spring Boot backend.
   const response = await fetch(
-    'http://10.0.2.2:8080/api/users',
+    `${API_BASE_URL}/api/users`,
     {
       // POST tells the backend that we want to create a user document.
       method: 'POST',
@@ -159,7 +160,7 @@ export const fetchBackendUser = async () => {
 
   // GET /api/users/me finds the user from the token, not the URL.
   const response = await fetch(
-    'http://10.0.2.2:8080/api/users/me',
+    `${API_BASE_URL}/api/users/me`,
     {
       headers: { Authorization: `Bearer ${token}` },
     },
@@ -184,7 +185,7 @@ export const updateBackendDisplayName = async (displayName: string) => {
   const email = auth.currentUser?.email;
 
   const response = await fetch(
-    'http://10.0.2.2:8080/api/users/me',
+    `${API_BASE_URL}/api/users/me`,
     {
       method: 'PUT',
       headers: {

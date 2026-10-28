@@ -1,10 +1,9 @@
 import { getIdToken } from './auth';
 import type { SavedLocation } from '../types';
+import { API_BASE_URL as BASE_URL } from '../constants/api';
 
 // Saved-location calls to the backend (backend/.../LocationController.java),
 // plus city search (backend/.../controller/LocationIQController.java).
-
-const BASE_URL = 'http://10.0.2.2:8080';
 
 // Shape of one saved location from GET /api/locations. The id field is
 // `id` on main and `locationId` after the dashboard-database-integration

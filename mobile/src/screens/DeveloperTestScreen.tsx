@@ -5,6 +5,7 @@ import {
   getIdToken,
   signOut,
 } from '../services/auth';
+import {API_BASE_URL} from '../constants/api';
 
 export const DeveloperTestScreen = () => {
   const [message, setMessage] = useState('');
@@ -26,7 +27,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/auth-test',
+        `${API_BASE_URL}/api/auth-test`,
         {
           method: 'GET',
           headers: {
@@ -52,7 +53,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/user',
+        `${API_BASE_URL}/api/user`,
         {
           method: 'GET',
           headers: {
@@ -76,7 +77,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/locations',
+        `${API_BASE_URL}/api/locations`,
         {
           method: 'POST',
           headers: {
@@ -132,7 +133,7 @@ export const DeveloperTestScreen = () => {
 
     // Get the current user's saved locations from Firestore.
     const locationsResponse = await fetch(
-      'http://10.0.2.2:8080/api/locations',
+      `${API_BASE_URL}/api/locations`,
       {
         method: 'GET',
         headers: {
@@ -168,7 +169,7 @@ export const DeveloperTestScreen = () => {
 
     // Delete the matching location using its Firestore document ID.
     const deleteResponse = await fetch(
-      `http://10.0.2.2:8080/api/locations/${encodeURIComponent(testLocation.id)}`,
+      `${API_BASE_URL}/api/locations/${encodeURIComponent(testLocation.id)}`,
       {
         method: 'DELETE',
         headers: {

@@ -11,12 +11,11 @@ import {
 } from '../types';
 import { severityRank } from '../utils/severity';
 import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
+import { API_BASE_URL as BASE_URL } from '../constants/api';
 
 // Live NWS data via the backend: alerts from GET /api/weather/alerts and
 // /alerts/history (backend/.../controller/AlertController.java) and current conditions +
 // forecasts from GET /api/weather/current (controller/ForecastController.java).
-
-const BASE_URL = 'http://10.0.2.2:8080';
 
 // Shape returned by the backend (backend/.../model/WeatherAlert.java).
 // Any field can be null if NWS left it out.
