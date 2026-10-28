@@ -175,18 +175,108 @@ interface BackendWeatherResponse {
 
 const NO_VALUE = '—';
 
-// Matched against NWS shortForecast text, most dramatic first. Under 30%
-// (NWS's "Slight Chance ..." wording) precipitation is ignored so the label
-// shows the likely sky — otherwise a mostly clear hour reads as "Rain".
-function toCondition(description: string | null, precipitationChance: number | null): WeatherCondition {
+// Under 30% (NWS's "Slight Chance ..." wording) precipitation is ignored so
+// the icon shows the likely sky — otherwise a mostly clear hour shows rain.
+const MIN_PRECIP_CHANCE = 30;
+
+type Sky = 'clear' | 'partly-cloudy' | 'cloudy' | 'overcast' | 'fog';
+type Precip = 'thunderstorms' | 'snow' | 'rain';
+
+// NWS icon codes (https://api.weather.gov/icons), grouped by what they show.
+const NWS_SKY: Record<string, Sky> = {
+  skc: 'clear', few: 'clear', hot: 'clear', cold: 'clear', wind_skc: 'clear', wind_few: 'clear',
+  sct: 'partly-cloudy', wind_sct: 'partly-cloudy',
+  bkn: 'cloudy', wind_bkn: 'cloudy',
+  ovc: 'overcast', wind_ovc: 'overcast',
+  fog: 'fog', haze: 'fog', smoke: 'fog', dust: 'fog',
+};
+const NWS_PRECIP: Record<string, Precip> = {
+  tsra: 'thunderstorms', tsra_sct: 'thunderstorms', tsra_hi: 'thunderstorms',
+  tornado: 'thunderstorms', hurricane: 'thunderstorms', tropical_storm: 'thunderstorms',
+  snow: 'snow', blizzard: 'snow', sleet: 'snow', fzra: 'snow',
+  rain_snow: 'snow', rain_sleet: 'snow', snow_sleet: 'snow', rain_fzra: 'snow', snow_fzra: 'snow',
+  rain: 'rain', rain_showers: 'rain', rain_showers_hi: 'rain',
+};
+const PRECIP_RANK: Precip[] = ['thunderstorms', 'snow', 'rain'];
+
+function withTimeOfDay(sky: Sky, isDaytime: boolean): WeatherCondition {
+  if (sky === 'clear' || sky === 'partly-cloudy') return `${sky}-${isDaytime ? 'day' : 'night'}`;
+  return sky;
+}
+
+// A forecast period's icon URL carries day/night and one or two codes with
+// precipitation chances, e.g. ".../icons/land/day/bkn/tsra_hi,90?size=small"
+// for "Partly Sunny then Showers And Thunderstorms Likely". Likely
+// precipitation wins over the sky; otherwise the first sky code is shown.
+export function conditionFromNwsIcon(icon: string | null): WeatherCondition | null {
+  const match = icon?.match(/\/icons\/land\/(day|night)\/([^?]+)/);
+  if (!match) return null;
+  const isDaytime = match[1] === 'day';
+  const parts = match[2].split('/').map(part => {
+    const [code, chance] = part.split(',');
+    return { code, chance: chance === undefined ? 100 : Number(chance) };
+  });
+  const likely = parts
+    .filter(part => NWS_PRECIP[part.code] && part.chance >= MIN_PRECIP_CHANCE)
+    .map(part => NWS_PRECIP[part.code]);
+  const precip = PRECIP_RANK.find(kind => likely.includes(kind));
+  if (precip) return precip;
+  const sky = parts.map(part => NWS_SKY[part.code]).find(Boolean);
+  // Only unlikely precipitation (e.g. "Slight Chance Showers"): mostly fair.
+  return withTimeOfDay(sky ?? 'partly-cloudy', isDaytime);
+}
+
+// For station observations ("Light Rain and Fog/Mist", "Mostly Cloudy"),
+// which have text but no icon code, and for forecast periods missing one.
+export function conditionFromText(
+  description: string | null,
+  isDaytime: boolean,
+  precipitationChance: number | null = null,
+): WeatherCondition {
   const text = description?.toLowerCase() ?? '';
-  if ((precipitationChance ?? 0) >= 30) {
-    if (/thunder|t-storm/.test(text)) return 'storm';
+  if (precipitationChance === null || precipitationChance >= MIN_PRECIP_CHANCE) {
+    if (/thunder|t-storm/.test(text)) return 'thunderstorms';
     if (/snow|sleet|flurr|ice|freezing|blizzard/.test(text)) return 'snow';
     if (/rain|shower|drizzle/.test(text)) return 'rain';
   }
-  if (/sunny|clear/.test(text) && !text.includes('partly sunny')) return 'sun';
-  return 'cloud';
+  if (/fog|mist|haze|smoke|dust/.test(text)) return 'fog';
+  if (text.includes('overcast')) return 'overcast';
+  if (/partly|mostly sunny|mostly clear/.test(text)) return withTimeOfDay('partly-cloudy', isDaytime);
+  if (text.includes('cloudy')) return 'cloudy';
+  if (/clear|sunny|fair/.test(text)) return withTimeOfDay('clear', isDaytime);
+  return 'cloudy';
+}
+
+function minutesOfDay(iso: string | null): number | null {
+  const clock = localClock(iso);
+  return clock ? clock.hour * 60 + clock.minute : null;
+}
+
+// The UTC offset an NWS time was written in, in minutes ("-05:00" → -300).
+function utcOffsetMinutes(iso: string | null): number | null {
+  const match = iso?.match(/([+-])(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  return (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3]));
+}
+
+// Compares clock times of day, so sunrise/sunset from the day before still
+// give the right answer. Station observation times are in UTC, so `at` is
+// moved to the location's own offset (taken from sunrise) first.
+export function isDaytimeAt(at: string | null, sunrise: string | null, sunset: string | null): boolean {
+  const rise = minutesOfDay(sunrise);
+  const set = minutesOfDay(sunset);
+  const offset = utcOffsetMinutes(sunrise);
+  const instant = at ? Date.parse(at) : NaN;
+  if (rise === null || set === null || offset === null || Number.isNaN(instant)) return true;
+  const now = (((Math.floor(instant / 60000) + offset) % 1440) + 1440) % 1440;
+  return now >= rise && now < set;
+}
+
+function periodCondition(period: BackendForecastPeriod): WeatherCondition {
+  return (
+    conditionFromNwsIcon(period.icon) ??
+    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance)
+  );
 }
 
 function toCompass(degrees: number | null): string {
@@ -250,6 +340,16 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
   if (temperatureF === null) {
     throw new Error(`No temperature for ${location.city}`);
   }
+  // The hero, dashboard card and the "Now" hour all show this one, so they
+  // always match. The station's own description wins over the forecast's.
+  const currentCondition = current?.description
+    ? conditionFromText(
+        current.description,
+        isDaytimeAt(current.observationTime ?? nextHour?.startTime ?? null, raw.sunrise, raw.sunset),
+      )
+    : nextHour
+      ? periodCondition(nextHour)
+      : 'cloudy';
   const windDirection = current?.windDirection != null
     ? toCompass(current.windDirection)
     : nextHour?.windDirection ?? '';
@@ -282,10 +382,7 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
       // 'Now' matches the hero (the station reading) where it has one.
       temperatureF: Math.round(i === 0 ? temperatureF : period.temperature!),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
-      condition: toCondition(
-        (i === 0 ? current?.description : null) ?? period.description,
-        period.precipitationChance,
-      ),
+      condition: i === 0 ? currentCondition : periodCondition(period),
     }));
 
   const daily: DailyForecast[] = dailyRaw
@@ -295,7 +392,7 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
       ...(period.temperature !== null ? { highF: Math.round(period.temperature) } : {}),
       ...(period.lowTemperature !== null ? { lowF: Math.round(period.lowTemperature) } : {}),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
-      condition: toCondition(period.description, period.precipitationChance),
+      condition: periodCondition(period),
     }));
 
   return {
@@ -306,6 +403,7 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
       windSpeedMph: Math.round(windSpeedMph ?? 0),
       windDirection,
       shortForecast: current?.description ?? nextHour?.description ?? 'No description',
+      condition: currentCondition,
       fetchedAt: current?.observationTime ?? new Date().toISOString(),
       // The backend already skips observations older than 2 hours.
       isStale: false,

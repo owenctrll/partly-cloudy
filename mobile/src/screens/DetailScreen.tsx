@@ -3,6 +3,8 @@ import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
+import { SkyCard, skyText } from '../components/SkyCard';
+import { WeatherIcon } from '../components/WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchAlertHistory, fetchWeather } from '../services/weather';
@@ -14,16 +16,8 @@ import type { AlertHistoryEntry, LocationWeather } from '../types';
 // weather (current conditions, hourly and 7-day forecasts) are the live ones
 // the dashboard passes in; if the dashboard didn't have weather yet, it's
 // fetched here. Alert history is the past ~7 days from NWS (all it keeps),
-// fetched here. Icons deferred (no react-native-svg
-// yet); weather conditions shown as plain text labels for now.
-
-const CONDITION_LABELS: Record<string, string> = {
-    sun: 'Sun',
-    cloud: 'Cloud',
-    rain: 'Rain',
-    storm: 'Storm',
-    snow: 'Snow',
-};
+// fetched here. Current conditions sit on a sky card that matches the
+// weather; the forecasts use the same animated icons.
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
 
@@ -140,20 +134,35 @@ export function DetailScreen({ navigation, route }: Props) {
                 </View>
             )}
 
-            <View style={styles.heroCard}>
-                <View style={styles.heroTopRow}>
-                    <Text style={styles.tempText}>{snapshot ? `${snapshot.temperatureF}°` : '--'}</Text>
-                    <Text style={styles.heroForecastText}>{snapshot?.shortForecast ?? weatherMessage}</Text>
+            {snapshot ? (
+                <SkyCard condition={snapshot.condition}>
+                    <View style={styles.skyRow}>
+                        <WeatherIcon condition={snapshot.condition} size={96} onSky />
+                        <View style={styles.skyTextGroup}>
+                            <Text style={styles.skyTemp}>{snapshot.temperatureF}°</Text>
+                            <Text style={styles.skyForecast}>{snapshot.shortForecast}</Text>
+                        </View>
+                    </View>
+                </SkyCard>
+            ) : (
+                <View style={styles.heroCard}>
+                    <View style={styles.heroTopRow}>
+                        <Text style={styles.tempText}>--</Text>
+                        <Text style={styles.heroForecastText}>{weatherMessage}</Text>
+                    </View>
                 </View>
+            )}
+
+            {weather && weather.stats.length > 0 && (
                 <View style={styles.statsGrid}>
-                    {weather?.stats.map(stat => (
+                    {weather.stats.map(stat => (
                         <View key={stat.label} style={styles.statChip}>
                             <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
                             <Text style={styles.statValue}>{stat.value}</Text>
                         </View>
                     ))}
                 </View>
-            </View>
+            )}
 
             <View style={styles.forecastSection}>
                 <View style={styles.forecastHeaderRow}>
@@ -181,7 +190,7 @@ export function DetailScreen({ navigation, route }: Props) {
                         {weather.hourly.map((hour, i) => (
                             <View key={i} style={styles.hourCard}>
                                 <Text style={styles.hourLabel}>{hour.label}</Text>
-                                <Text style={styles.conditionLabel}>{CONDITION_LABELS[hour.condition]}</Text>
+                                <WeatherIcon condition={hour.condition} size={36} />
                                 <Text style={styles.hourTemp}>{hour.temperatureF}°</Text>
                                 <Text style={styles.mutedSmall}>{hour.precipitationChance}%</Text>
                             </View>
@@ -192,7 +201,7 @@ export function DetailScreen({ navigation, route }: Props) {
                         {weather.daily.map((day, i) => (
                             <View key={i} style={styles.dayRow}>
                                 <Text style={styles.dayLabel}>{day.label}</Text>
-                                <Text style={styles.conditionLabel}>{CONDITION_LABELS[day.condition]}</Text>
+                                <WeatherIcon condition={day.condition} size={32} />
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
                                 <Text style={styles.dayTemps}>
                                     {day.highF !== undefined && <Text style={styles.dayHi}>{day.highF}°</Text>}
@@ -279,12 +288,16 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     },
     heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
     tempText: { ...typography.display, color: colors.text },
+    skyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+    skyTextGroup: { flex: 1, gap: 2 },
+    skyTemp: { ...typography.display, ...skyText },
+    skyForecast: { ...typography.body, fontFamily: fonts.semiBold, ...skyText },
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
-    // Two columns flush with both edges of the card; the 3% left between
-    // them is about the same as the row gap.
+    // Two columns flush with both edges; the 3% left between them is about
+    // the same as the row gap.
     statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
     statChip: {
-        width: '48.5%', backgroundColor: colors.surfaceAlt, borderRadius: radius.sm,
+        width: '48.5%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
         padding: spacing.sm, gap: 2,
     },
     statLabel: { ...typography.micro, color: colors.textMuted },
@@ -303,7 +316,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         padding: spacing.sm, marginRight: spacing.sm,
     },
     hourLabel: { ...typography.micro, letterSpacing: 0, color: colors.textMuted },
-    conditionLabel: { ...typography.caption, color: colors.text },
     hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
     mutedSmall: { ...typography.caption, color: colors.textMuted },
     dayRow: {

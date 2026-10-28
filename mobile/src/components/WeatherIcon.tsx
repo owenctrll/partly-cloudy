@@ -1,0 +1,70 @@
+import React from 'react';
+import { View } from 'react-native';
+import LottieView, { type AnimationObject } from 'lottie-react-native';
+import type { WeatherCondition } from '../types';
+import { useTheme } from '../theme/ThemeContext';
+
+// Animated Meteocons (Fill style), from scripts/build-weather-icons.js.
+// The light-theme set has darker clouds, since the stock near-white clouds
+// almost disappear on the cream background. On a sky card the stock set is
+// used in both themes.
+const STOCK: Record<WeatherCondition, AnimationObject> = {
+  'clear-day': require('../assets/meteocons/fill/clear-day.json'),
+  'clear-night': require('../assets/meteocons/fill/clear-night.json'),
+  'partly-cloudy-day': require('../assets/meteocons/fill/partly-cloudy-day.json'),
+  'partly-cloudy-night': require('../assets/meteocons/fill/partly-cloudy-night.json'),
+  cloudy: require('../assets/meteocons/fill/cloudy.json'),
+  overcast: require('../assets/meteocons/fill/overcast.json'),
+  rain: require('../assets/meteocons/fill/rain.json'),
+  thunderstorms: require('../assets/meteocons/fill/thunderstorms.json'),
+  snow: require('../assets/meteocons/fill/snow.json'),
+  fog: require('../assets/meteocons/fill/fog.json'),
+};
+const LIGHT_THEME: Record<WeatherCondition, AnimationObject> = {
+  'clear-day': require('../assets/meteocons/fill-light/clear-day.json'),
+  'clear-night': require('../assets/meteocons/fill-light/clear-night.json'),
+  'partly-cloudy-day': require('../assets/meteocons/fill-light/partly-cloudy-day.json'),
+  'partly-cloudy-night': require('../assets/meteocons/fill-light/partly-cloudy-night.json'),
+  cloudy: require('../assets/meteocons/fill-light/cloudy.json'),
+  overcast: require('../assets/meteocons/fill-light/overcast.json'),
+  rain: require('../assets/meteocons/fill-light/rain.json'),
+  thunderstorms: require('../assets/meteocons/fill-light/thunderstorms.json'),
+  snow: require('../assets/meteocons/fill-light/snow.json'),
+  fog: require('../assets/meteocons/fill-light/fog.json'),
+};
+
+export const CONDITION_LABELS: Record<WeatherCondition, string> = {
+  'clear-day': 'Clear',
+  'clear-night': 'Clear',
+  'partly-cloudy-day': 'Partly cloudy',
+  'partly-cloudy-night': 'Partly cloudy',
+  cloudy: 'Cloudy',
+  overcast: 'Overcast',
+  rain: 'Rain',
+  thunderstorms: 'Thunderstorms',
+  snow: 'Snow',
+  fog: 'Fog',
+};
+
+interface Props {
+  condition: WeatherCondition;
+  size: number;
+  onSky?: boolean; // drawn on a SkyCard rather than the theme's surface
+}
+
+export function WeatherIcon({ condition, size, onSky }: Props) {
+  const { scheme } = useTheme();
+  const source = scheme === 'light' && !onSky ? LIGHT_THEME[condition] : STOCK[condition];
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={CONDITION_LABELS[condition]}>
+      <LottieView
+        // Remount when the icon changes so the new animation starts cleanly.
+        key={`${condition}-${scheme}-${onSky ? 'sky' : 'surface'}`}
+        source={source}
+        autoPlay
+        loop
+        style={{ width: size, height: size }}
+      />
+    </View>
+  );
+}

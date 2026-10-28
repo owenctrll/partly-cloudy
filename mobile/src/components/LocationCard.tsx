@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert, WeatherSnapshot } from '../types';
+import { WeatherIcon } from './WeatherIcon';
 
 interface Props {
   location: SavedLocation;
@@ -39,7 +40,10 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
           {location.city}, {location.state}
         </Text>
         {snapshot && (
-          <Text style={styles.tempText}>{Math.round(snapshot.temperatureF)}°F</Text>
+          <View style={styles.tempGroup}>
+            <WeatherIcon condition={snapshot.condition} size={36} />
+            <Text style={styles.tempText}>{Math.round(snapshot.temperatureF)}°F</Text>
+          </View>
         )}
       </View>
 
@@ -80,7 +84,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  cityText: { ...typography.h2, color: colors.text },
+  cityText: { ...typography.h2, color: colors.text, flexShrink: 1 },
+  // The icon's own padding keeps it from crowding the temperature.
+  tempGroup: { flexDirection: 'row', alignItems: 'center', marginVertical: -6 },
   tempText: { ...typography.h2, color: colors.text },
   forecastText: {
     ...typography.body,

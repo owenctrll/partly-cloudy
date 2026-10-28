@@ -1,0 +1,62 @@
+import { conditionFromNwsIcon, conditionFromText, isDaytimeAt } from '../src/services/weather';
+
+// Icon URLs and descriptions are real ones from GET /api/weather/current.
+const icon = (path: string) => `https://api.weather.gov/icons/land/${path}?size=small`;
+
+test('sky codes, with day and night', () => {
+  expect(conditionFromNwsIcon(icon('day/skc'))).toBe('clear-day');
+  expect(conditionFromNwsIcon(icon('night/few'))).toBe('clear-night');
+  expect(conditionFromNwsIcon(icon('day/sct'))).toBe('partly-cloudy-day');
+  expect(conditionFromNwsIcon(icon('night/sct'))).toBe('partly-cloudy-night');
+  expect(conditionFromNwsIcon(icon('day/bkn'))).toBe('cloudy');
+  expect(conditionFromNwsIcon(icon('night/ovc'))).toBe('overcast');
+  expect(conditionFromNwsIcon(icon('day/wind_sct'))).toBe('partly-cloudy-day');
+  expect(conditionFromNwsIcon(icon('day/fog'))).toBe('fog');
+});
+
+test('likely precipitation wins over the sky', () => {
+  expect(conditionFromNwsIcon(icon('day/tsra,50/tsra,60'))).toBe('thunderstorms');
+  expect(conditionFromNwsIcon(icon('day/rain_showers,60/rain_showers,50'))).toBe('rain');
+  expect(conditionFromNwsIcon(icon('day/bkn/tsra_hi,90'))).toBe('thunderstorms');
+  expect(conditionFromNwsIcon(icon('day/rain,40/tsra_sct,50'))).toBe('thunderstorms');
+  expect(conditionFromNwsIcon(icon('night/rain_snow,70'))).toBe('snow');
+});
+
+test('unlikely precipitation shows the sky instead', () => {
+  expect(conditionFromNwsIcon(icon('day/rain_showers,20/bkn'))).toBe('cloudy');
+  expect(conditionFromNwsIcon(icon('day/few/tsra_hi,20'))).toBe('clear-day');
+  // Only a slight chance and no sky code: mostly fair.
+  expect(conditionFromNwsIcon(icon('night/rain,20'))).toBe('partly-cloudy-night');
+});
+
+test('no icon URL', () => {
+  expect(conditionFromNwsIcon(null)).toBeNull();
+  expect(conditionFromNwsIcon('')).toBeNull();
+});
+
+test('station descriptions', () => {
+  expect(conditionFromText('Clear', false)).toBe('clear-night');
+  expect(conditionFromText('Fair', true)).toBe('clear-day');
+  expect(conditionFromText('Partly Cloudy', true)).toBe('partly-cloudy-day');
+  expect(conditionFromText('Mostly Cloudy', true)).toBe('cloudy');
+  expect(conditionFromText('Overcast', true)).toBe('overcast');
+  expect(conditionFromText('Light Rain and Fog/Mist', true)).toBe('rain');
+  expect(conditionFromText('Thunderstorms and Rain', false)).toBe('thunderstorms');
+  expect(conditionFromText('Fog/Mist', true)).toBe('fog');
+  expect(conditionFromText('Light Snow', true)).toBe('snow');
+});
+
+test('forecast text ignores unlikely precipitation', () => {
+  expect(conditionFromText('Slight Chance Rain Showers', true, 20)).toBe('cloudy');
+  expect(conditionFromText('Rain Showers Likely', true, 60)).toBe('rain');
+});
+
+test('day or night for a UTC station observation', () => {
+  // Phoenix (UTC-7), with sunrise and sunset from the day before.
+  const sunrise = '2026-10-27T07:20:00-07:00';
+  const sunset = '2026-10-27T17:40:00-07:00';
+  expect(isDaytimeAt('2026-10-28T18:00:00+00:00', sunrise, sunset)).toBe(true); // 11 AM local
+  expect(isDaytimeAt('2026-10-29T03:00:00+00:00', sunrise, sunset)).toBe(false); // 8 PM local
+  expect(isDaytimeAt('2026-10-28T13:30:00+00:00', sunrise, sunset)).toBe(false); // 6:30 AM local
+  expect(isDaytimeAt(null, sunrise, sunset)).toBe(true);
+});

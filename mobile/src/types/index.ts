@@ -22,6 +22,7 @@ export interface WeatherSnapshot {
   windSpeedMph: number;
   windDirection: string;
   shortForecast: string;
+  condition: WeatherCondition;
   fetchedAt: string;
   isStale: boolean;
 }
@@ -59,7 +60,19 @@ export interface WeatherAlert {
   expires: string;
 }
 
-export type WeatherCondition = 'sun' | 'cloud' | 'rain' | 'storm' | 'snow';
+// Named after the Meteocons icon files (src/assets/meteocons), so a
+// condition is also its icon's file name.
+export type WeatherCondition =
+  | 'clear-day'
+  | 'clear-night'
+  | 'partly-cloudy-day'
+  | 'partly-cloudy-night'
+  | 'cloudy'
+  | 'overcast'
+  | 'rain'
+  | 'thunderstorms'
+  | 'snow'
+  | 'fog';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
