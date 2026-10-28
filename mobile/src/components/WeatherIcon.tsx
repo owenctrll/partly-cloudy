@@ -56,7 +56,9 @@ interface Props {
 // motion with several suns on screen. In lists the sun holds still; on the
 // sky card it turns at a third of the speed.
 const HAS_SUN = new Set<WeatherCondition>(['clear-day', 'partly-cloudy-day']);
-const SLOW_SUN_MS = 18000;
+// Set as speed, not duration: lottie-react-native rounds the speed it works
+// out from a duration to a whole number, so 6s → 18s became speed 0.
+const SLOW_SUN_SPEED = 1 / 3;
 
 export function WeatherIcon({ condition, size, onSky }: Props) {
   const { scheme } = useTheme();
@@ -71,7 +73,7 @@ export function WeatherIcon({ condition, size, onSky }: Props) {
         autoPlay={!still}
         loop={!still}
         progress={still ? 0 : undefined}
-        duration={HAS_SUN.has(condition) && onSky ? SLOW_SUN_MS : undefined}
+        speed={HAS_SUN.has(condition) && onSky ? SLOW_SUN_SPEED : 1}
         style={{ width: size, height: size }}
       />
     </View>
