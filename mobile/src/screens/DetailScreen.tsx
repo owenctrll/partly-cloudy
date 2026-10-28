@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
+import { Star } from '../components/Star';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
@@ -10,6 +11,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useLocations } from '../locations/LocationsContext';
+import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { AlertHistoryEntry, LocationWeather } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
@@ -36,8 +38,10 @@ const formatObservedAgo = (iso: string) => {
 export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme();
     const styles = useThemedStyles(makeStyles);
-    const { location, alert } = route.params;
+    const { location, alert, isCurrentLocation } = route.params;
     const { remove: removeLocation } = useLocations();
+    const { isFavorite, toggleFavorite } = useDashboardSettings();
+    const favorite = isFavorite(location.id);
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
     const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);
     const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -98,6 +102,17 @@ export function DetailScreen({ navigation, route }: Props) {
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
                     <Chevron direction="left" color={colors.text} />
                 </Pressable>
+                {!isCurrentLocation && (
+                    <Pressable
+                        onPress={() => toggleFavorite(location.id)}
+                        style={({ pressed }) => [styles.backButton, pressed && styles.deleteButtonPressed]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: favorite }}
+                        accessibilityLabel={favorite ? `Remove ${location.city} from favorites` : `Add ${location.city} to favorites`}
+                    >
+                        <Star filled={favorite} color={favorite ? colors.accent : colors.text} size={20} />
+                    </Pressable>
+                )}
             </View>
 
             {snapshot ? (
@@ -248,19 +263,21 @@ export function DetailScreen({ navigation, route }: Props) {
                 ))}
             </View>
 
-            <Pressable
-                onPress={() =>
-                    confirmDeleteLocation(location, () => {
-                        removeLocation(location.id);
-                        navigation.popTo('Dashboard');
-                    })
-                }
-                style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${location.city}, ${location.state}`}
-            >
-                <Text style={styles.deleteButtonText}>Remove location</Text>
-            </Pressable>
+            {!isCurrentLocation && (
+                <Pressable
+                    onPress={() =>
+                        confirmDeleteLocation(location, () => {
+                            removeLocation(location.id);
+                            navigation.popTo('Dashboard');
+                        })
+                    }
+                    style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${location.city}, ${location.state}`}
+                >
+                    <Text style={styles.deleteButtonText}>Remove location</Text>
+                </Pressable>
+            )}
         </ScrollView>
     );
 }
@@ -268,7 +285,7 @@ export function DetailScreen({ navigation, route }: Props) {
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
-    headerRow: { flexDirection: 'row' },
+    headerRow: { flexDirection: 'row', justifyContent: 'space-between' },
     backButton: {
         width: 36, height: 36, borderRadius: radius.pill,
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,

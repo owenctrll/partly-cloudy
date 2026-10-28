@@ -5,6 +5,7 @@ import { fonts, radius, spacing, typography, ThemeColors } from '../constants/th
 import { Chevron } from '../components/Chevron';
 import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
+import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import { fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
 import { severityRank } from '../utils/severity';
 import { useLocations } from '../locations/LocationsContext';
@@ -52,6 +53,7 @@ export function SettingsScreen({ navigation }: Props) {
     setLocationEnabled,
     isLocationEnabled,
   } = useNotificationSettings();
+  const { showCurrentLocation, setShowCurrentLocation } = useDashboardSettings();
   const user = getCurrentUser();
   // The sign-up name lives in the backend profile, not on the Firebase
   // account, so load it from there.
@@ -202,6 +204,25 @@ export function SettingsScreen({ navigation }: Props) {
               </Pressable>
             );
           })}
+        </View>
+      </View>
+
+      {/* DASHBOARD */}
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>DASHBOARD</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Show current location</Text>
+              <Text style={styles.rowCaption}>Weather where you are, at the top of your locations</Text>
+            </View>
+            <Switch
+              value={showCurrentLocation}
+              onValueChange={setShowCurrentLocation}
+              accessibilityLabel="Show current location"
+              {...switchColors}
+            />
+          </View>
         </View>
       </View>
 

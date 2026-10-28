@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 export const STORAGE_KEYS = {
   themePreference: 'settings.themePreference',
   notifications: 'settings.notifications',
+  dashboard: 'settings.dashboard',
 };
 
 export async function loadJSON<T>(key: string): Promise<T | null> {

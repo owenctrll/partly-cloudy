@@ -22,7 +22,8 @@ import type { WeatherCondition } from '../types';
 // The drawing is always 400 units wide and as tall as the card's shape
 // needs (140 on that page). The card's content is laid out with the icon at
 // the bottom left, so the glow sits there and the details keep clear of the
-// left side, where the text is.
+// left side, where the text is. A compact card (the dashboard's current
+// location) has the icon at the middle of the left edge instead.
 
 type SkyKind = 'day' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog' | 'night';
 
@@ -60,6 +61,9 @@ const DEFAULT_H = 140;
 // The icon's center, measured from the drawing's left and bottom edges.
 const ICON_X = 75;
 const ICON_FROM_BOTTOM = 75;
+// Compact cards: the icon's center, from the left, at half the height.
+const COMPACT_ICON_X = 55;
+const COMPACT_GLOW_SCALE = 0.7;
 
 // Same pattern on every render, so the stars and flakes don't jump around.
 function seeded(seed: number) {
@@ -67,10 +71,12 @@ function seeded(seed: number) {
   return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296;
 }
 
-function Details({ kind, H }: { kind: SkyKind; H: number }) {
+function Details({ kind, H, compact }: { kind: SkyKind; H: number; compact: boolean }) {
   const rnd = seeded(kind.length * 97 + 13);
   // Where the icon and the text sit; details stay out of them.
-  const inIcon = (x: number, y: number) => x < 150 && y > H - 130 && y < H - 15;
+  const inIcon = compact
+    ? (x: number, y: number) => x < 110 && Math.abs(y - H / 2) < 50
+    : (x: number, y: number) => x < 150 && y > H - 130 && y < H - 15;
   const inText = (x: number, y: number) => x < 300 && y < H - 8;
 
   if (kind === 'rain' || kind === 'storm') {
@@ -246,11 +252,12 @@ function Details({ kind, H }: { kind: SkyKind; H: number }) {
 
 interface Props {
   condition: WeatherCondition;
+  compact?: boolean;
   style?: ViewStyle;
   children: React.ReactNode;
 }
 
-export function SkyCard({ condition, style, children }: Props) {
+export function SkyCard({ condition, compact = false, style, children }: Props) {
   const { scheme } = useTheme();
   const kind = SKY_FOR[condition];
   const sky = SKIES[kind];
@@ -264,8 +271,11 @@ export function SkyCard({ condition, style, children }: Props) {
   // The drawing only depends on the sky, theme and shape, not on the text.
   const background = useMemo(() => {
     const glow = sky.glow;
-    const gx = glow?.atIcon ? ICON_X : glow?.x ?? 0;
-    const gy = glow?.atIcon ? H - ICON_FROM_BOTTOM : glow?.y ?? 0;
+    const iconX = compact ? COMPACT_ICON_X : ICON_X;
+    const iconY = compact ? H / 2 : H - ICON_FROM_BOTTOM;
+    const gx = glow?.atIcon ? iconX : glow?.x ?? 0;
+    const gy = glow?.atIcon ? iconY : glow?.y ?? 0;
+    const gr = (glow?.r ?? 0) * (compact && glow?.atIcon ? COMPACT_GLOW_SCALE : 1);
     return (
       <Svg style={StyleSheet.absoluteFill} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <Defs>
@@ -275,7 +285,7 @@ export function SkyCard({ condition, style, children }: Props) {
             ))}
           </LinearGradient>
           {glow && (
-            <RadialGradient id="glow" gradientUnits="userSpaceOnUse" cx={gx} cy={gy} r={glow.r}>
+            <RadialGradient id="glow" gradientUnits="userSpaceOnUse" cx={gx} cy={gy} r={gr}>
               {[
                 <Stop key="center" offset="0" stopColor={glow.color} stopOpacity={glow.opacity} />,
                 ...(glow.mid ? [<Stop key="mid" offset="0.4" stopColor={glow.mid} stopOpacity={glow.opacity * 0.5} />] : []),
@@ -288,10 +298,10 @@ export function SkyCard({ condition, style, children }: Props) {
         {/* Dark mode: the same sky, a little deeper. */}
         {scheme === 'dark' && <Rect width={W} height={H} fill="#000000" opacity={0.28} />}
         {glow && <Rect width={W} height={H} fill="url(#glow)" />}
-        <Details kind={kind} H={H} />
+        <Details kind={kind} H={H} compact={compact} />
       </Svg>
     );
-  }, [kind, sky, scheme, H]);
+  }, [kind, sky, scheme, H, compact]);
 
   return (
     <View style={[styles.card, style]} onLayout={onLayout}>

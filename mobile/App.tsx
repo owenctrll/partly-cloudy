@@ -27,6 +27,7 @@ import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 import {AppNavigator} from './src/navigation/AppNavigator';
 import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
 import {NotificationSettingsProvider} from './src/settings/NotificationSettingsContext';
+import {DashboardSettingsProvider} from './src/settings/DashboardSettingsContext';
 import {LocationsProvider} from './src/locations/LocationsContext';
 
 // Set to true while testing Firebase/backend functionality.
@@ -106,7 +107,9 @@ function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <NotificationSettingsProvider>
-          <AppContent />
+          <DashboardSettingsProvider>
+            <AppContent />
+          </DashboardSettingsProvider>
         </NotificationSettingsProvider>
       </ThemeProvider>
     </SafeAreaProvider>

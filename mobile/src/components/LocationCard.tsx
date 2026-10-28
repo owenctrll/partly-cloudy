@@ -10,10 +10,11 @@ interface Props {
   snapshot?: WeatherSnapshot;
   activeAlert?: WeatherAlert;
   weatherLoading?: boolean; // first load still in flight
+  isFavorite: boolean;
   onPress: () => void;
 }
 
-export function LocationCard({ location, snapshot, activeAlert, weatherLoading, onPress }: Props) {
+export function LocationCard({ location, snapshot, activeAlert, weatherLoading, isFavorite, onPress }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   return (
@@ -31,7 +32,7 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${location.city}, ${location.state}. ${
+      accessibilityLabel={`${location.city}, ${location.state}.${isFavorite ? ' Favorite.' : ''} ${
         activeAlert ? `Active alert: ${activeAlert.headline}` : 'No active alerts'
       }`}
     >

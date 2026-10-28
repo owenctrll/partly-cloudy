@@ -12,7 +12,8 @@ export type RootStackParamList = {
     Dashboard: undefined;
     // alert/weather: the location's top live alert and weather, passed from
     // the dashboard so the detail screen doesn't refetch them.
-    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather };
+    // isCurrentLocation: the phone's location, which isn't saved, so it can't be removed.
+    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather; isCurrentLocation?: boolean };
     Settings: undefined;
     AddLocation: undefined;
 };
