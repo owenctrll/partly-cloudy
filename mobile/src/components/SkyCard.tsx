@@ -74,12 +74,43 @@ function Details({ kind, H }: { kind: SkyKind; H: number }) {
   const inText = (x: number, y: number) => x < 300 && y < H - 8;
 
   if (kind === 'rain' || kind === 'storm') {
-    const count = Math.round(26 * (H / DEFAULT_H));
+    // Three depths, all falling at the same slant: short faint streaks far
+    // away, longer brighter ones up close. Each depth is spread over an even
+    // grid across the whole card so the rain doesn't clump, and streaks
+    // behind the text are fainter.
+    const SLANT = 0.22; // sideways drift per unit of fall
+    const layers = [
+      { cell: 30, len: [7, 11], width: 0.8, opacity: [0.1, 0.16] },
+      { cell: 46, len: [14, 20], width: 1.1, opacity: [0.14, 0.22] },
+      { cell: 80, len: [18, 26], width: 1.4, opacity: [0.15, 0.24] },
+    ];
     return (
-      <G stroke="#FFFFFF" strokeWidth={1.4} strokeLinecap="round">
-        {Array.from({ length: count }, (_, i) => {
-          const x = 120 + rnd() * 300, y = rnd() * H, len = 10 + rnd() * 10;
-          return <Line key={i} x1={x} y1={y} x2={x - len * 0.35} y2={y + len} strokeOpacity={0.1 + rnd() * 0.1} />;
+      <G stroke="#FFFFFF" strokeLinecap="round">
+        {layers.map((layer, l) => {
+          const cols = Math.ceil(W / layer.cell);
+          const rows = Math.ceil(H / layer.cell);
+          const streaks = [];
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = (c + rnd()) * layer.cell;
+              const y = (r + rnd()) * layer.cell - 10;
+              const len = layer.len[0] + rnd() * (layer.len[1] - layer.len[0]);
+              const o = layer.opacity[0] + rnd() * (layer.opacity[1] - layer.opacity[0]);
+              const midX = x - (len * SLANT) / 2, midY = y + len / 2;
+              if (inIcon(midX, midY)) continue;
+              streaks.push(
+                <Line
+                  key={`${l}-${r}-${c}`}
+                  x1={x}
+                  y1={y}
+                  x2={x - len * SLANT}
+                  y2={y + len}
+                  strokeOpacity={inText(midX, midY) ? o * 0.45 : o}
+                />,
+              );
+            }
+          }
+          return <G key={l} strokeWidth={layer.width}>{streaks}</G>;
         })}
       </G>
     );
