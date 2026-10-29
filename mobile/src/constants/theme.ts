@@ -137,6 +137,10 @@ export const typography = {
   brand: { fontFamily: fonts.heading, fontSize: 34 }, // app name on the login screen
   h1: { fontFamily: fonts.heading, fontSize: 28 },
   h2: { fontFamily: fonts.headingSemiBold, fontSize: 20 },
+  // Section headings ("Favorites", "Forecast"), usually in accentLarge.
+  // 19 bold counts as large text for WCAG, which is what lets accentLarge
+  // be brighter than the accent used for small text.
+  heading: { fontFamily: fonts.heading, fontSize: 19 },
   body: { fontFamily: fonts.regular, fontSize: 15 },
   bodySmall: { fontFamily: fonts.regular, fontSize: 13 },
   caption: { fontFamily: fonts.regular, fontSize: 12 },

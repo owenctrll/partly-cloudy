@@ -1,9 +1,17 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { useThemedStyles } from '../theme/ThemeContext';
 import { SavedLocation, WeatherAlert, WeatherSnapshot } from '../types';
+import { AlertBadge } from './AlertBadge';
 import { WeatherIcon } from './WeatherIcon';
+
+// One row of a dashboard list. The rows of a list share one card, divided
+// by lines, so `position` says which corners to round and where the
+// dividers go. An alert shows as its level badge and name, not a color
+// stripe, so it doesn't rely on color.
+
+export type RowPosition = 'only' | 'first' | 'middle' | 'last';
 
 interface Props {
   location: SavedLocation;
@@ -11,102 +19,91 @@ interface Props {
   activeAlert?: WeatherAlert;
   weatherLoading?: boolean; // first load still in flight
   isFavorite: boolean;
+  position: RowPosition;
   onPress: () => void;
 }
 
-export function LocationCard({ location, snapshot, activeAlert, weatherLoading, isFavorite, onPress }: Props) {
-  const { colors } = useTheme();
+export function LocationCard({ location, snapshot, activeAlert, weatherLoading, isFavorite, position, onPress }: Props) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
-        styles.card,
-        activeAlert && {
-          borderLeftWidth: ALERT_BORDER_WIDTH,
-          borderLeftColor: colors.severity[activeAlert.severity],
-          // Take the wider border out of the padding so the text lines up
-          // with cards that have no alert.
-          paddingLeft: spacing.md - (ALERT_BORDER_WIDTH - 1),
-        },
+        styles.row,
+        (position === 'first' || position === 'only') && styles.top,
+        (position === 'last' || position === 'only') && styles.bottom,
         pressed && styles.pressed,
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${location.city}, ${location.state}.${isFavorite ? ' Favorite.' : ''} ${
-        activeAlert ? `Active alert: ${activeAlert.headline}` : 'No active alerts'
-      }`}
+      accessibilityLabel={`${location.city}, ${location.state}.${isFavorite ? ' Favorite.' : ''}${
+        snapshot ? ` ${Math.round(snapshot.temperatureF)} degrees, ${snapshot.shortForecast}.` : ''
+      } ${activeAlert ? `Active alert: ${activeAlert.headline}` : 'No active alerts'}`}
     >
-      <View style={styles.headerRow}>
-        <Text style={styles.cityText}>
-          {location.city}, {location.state}
-        </Text>
-        {snapshot && (
-          <View style={styles.tempGroup}>
-            <WeatherIcon condition={snapshot.condition} size={36} />
-            <Text style={styles.tempText}>{Math.round(snapshot.temperatureF)}°F</Text>
-          </View>
-        )}
+      <View style={styles.mainRow}>
+        <View style={styles.icon}>
+          {snapshot && <WeatherIcon condition={snapshot.condition} size={36} />}
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.cityText} numberOfLines={1}>
+            {location.city}, {location.state}
+          </Text>
+          {snapshot ? (
+            <Text style={styles.forecastText} numberOfLines={1}>{snapshot.shortForecast}</Text>
+          ) : (
+            <Text style={styles.mutedText}>{weatherLoading ? 'Loading weather…' : 'Weather unavailable'}</Text>
+          )}
+        </View>
+        {snapshot && <Text style={styles.tempText}>{Math.round(snapshot.temperatureF)}°F</Text>}
       </View>
 
-      {snapshot ? (
-        <Text style={styles.forecastText}>{snapshot.shortForecast}</Text>
-      ) : (
-        <Text style={styles.mutedText}>{weatherLoading ? 'Loading weather…' : 'Weather unavailable'}</Text>
-      )}
-
       {activeAlert && (
-        <View style={styles.alertPill}>
-          <Text
-            style={[styles.alertText, { color: colors.severity[activeAlert.severity] }]}
-            numberOfLines={1}
-          >
-            {activeAlert.headline}
-          </Text>
+        <View style={styles.alertRow}>
+          <AlertBadge alert={activeAlert} />
+          <Text style={styles.alertText} numberOfLines={1}>{activeAlert.headline}</Text>
         </View>
       )}
     </Pressable>
   );
 }
 
-const ALERT_BORDER_WIDTH = 4;
+const ICON = 36;
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  card: {
+  // Every row draws its sides and a top line, which is the divider between
+  // rows; the first row's top line is the card's edge.
+  row: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: 14,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderTopWidth: 1,
     borderColor: colors.border,
   },
+  top: { borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
+  bottom: {
+    borderBottomWidth: 1,
+    borderBottomLeftRadius: radius.md,
+    borderBottomRightRadius: radius.md,
+    marginBottom: spacing.sm,
+  },
   pressed: { opacity: 0.7 },
-  headerRow: {
+  mainRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
+  icon: { width: ICON, height: ICON },
+  text: { flex: 1, minWidth: 0 },
+  cityText: { ...typography.h2, fontFamily: fonts.heading, fontSize: 17, color: colors.text },
+  forecastText: { ...typography.bodySmall, fontSize: 14, color: colors.textMuted },
+  mutedText: { ...typography.bodySmall, fontSize: 14, color: colors.textMuted, fontFamily: fonts.italic },
+  tempText: { ...typography.h2, fontFamily: fonts.heading, fontSize: 17, color: colors.text },
+  // Lines up with the city name, past the icon.
+  alertRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: spacing.xs,
+    columnGap: spacing.sm,
+    marginTop: spacing.xs + 2,
+    marginLeft: ICON + spacing.sm + 2,
   },
-  cityText: { ...typography.h2, color: colors.text, flexShrink: 1 },
-  // The icon's own padding keeps it from crowding the temperature.
-  tempGroup: { flexDirection: 'row', alignItems: 'center', marginVertical: -6 },
-  tempText: { ...typography.h2, color: colors.text },
-  forecastText: {
-    ...typography.body,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
-  },
-  mutedText: {
-    ...typography.body,
-    color: colors.textMuted,
-    marginTop: spacing.xs,
-    fontFamily: fonts.italic,
-  },
-  alertPill: {
-    marginTop: spacing.sm,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.lg,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.surfaceAlt,
-  },
-  alertText: { ...typography.caption, fontFamily: fonts.bold },
+  alertText: { ...typography.body, fontFamily: fonts.semiBold, fontSize: 14, color: colors.text, flexShrink: 1 },
 });

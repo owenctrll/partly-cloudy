@@ -9,9 +9,9 @@ import {
   WeatherAlert,
   WeatherCondition,
 } from '../types';
-import { severityRank } from '../utils/severity';
 import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
+import { compareAlerts } from '../utils/alertLevel';
 
 // Live NWS data via the backend: alerts from GET /api/weather/alerts and
 // /alerts/history (backend/.../controller/AlertController.java) and current conditions +
@@ -59,7 +59,7 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
   };
 }
 
-/** All active alerts for a location, most severe first. */
+/** All active alerts for a location, most urgent first (see compareAlerts). */
 export async function fetchActiveAlerts(location: SavedLocation): Promise<WeatherAlert[]> {
   const url = `${BASE_URL}/api/weather/alerts?lat=${location.latitude}&lon=${location.longitude}`;
   const response = await fetch(url);
@@ -69,7 +69,7 @@ export async function fetchActiveAlerts(location: SavedLocation): Promise<Weathe
   const data: BackendAlert[] = await response.json();
   return data
     .map((raw, i) => toAlert(raw, location.id, i))
-    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
+    .sort(compareAlerts);
 }
 
 const formatEnded = (iso: string) => {

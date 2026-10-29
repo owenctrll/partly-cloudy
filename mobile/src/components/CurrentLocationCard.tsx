@@ -3,6 +3,9 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { CurrentLocationState } from '../locations/useCurrentLocation';
+import { alertLevel } from '../utils/alertLevel';
+import { formatUntil } from '../utils/alertTime';
+import { AlertLevelIcon } from './AlertBadge';
 import { SkyCard, skyText } from './SkyCard';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -36,7 +39,7 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
           alert ? ` Active alert: ${alert.headline}` : ''
         }`}
       >
-        <SkyCard condition={snapshot.condition} compact>
+        <SkyCard condition={snapshot.condition} compact style={alert ? styles.skyAttached : undefined}>
           <View style={styles.skyRow}>
             <WeatherIcon condition={snapshot.condition} size={64} onSky />
             <View style={styles.skyText}>
@@ -46,13 +49,22 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
             </View>
             <Text style={styles.skyTemp}>{Math.round(snapshot.temperatureF)}°</Text>
           </View>
-          {alert && (
-            <View style={styles.alertRow}>
-              <View style={[styles.dot, { backgroundColor: colors.severity[alert.severity] }]} />
-              <Text style={styles.alertText} numberOfLines={1}>{alert.headline}</Text>
-            </View>
-          )}
         </SkyCard>
+        {/* Alerts now already shows this alert in full, so here it's a
+            quiet one-line reminder under the card. */}
+        {alert && (
+          <View style={styles.alertRow}>
+            <AlertLevelIcon
+              level={alertLevel(alert.headline)}
+              color={colors.severity[alert.severity]}
+              cutout={colors.surface}
+              size={16}
+            />
+            <Text style={styles.alertText} numberOfLines={1}>
+              {alert.headline}, {formatUntil(alert.expires)}
+            </Text>
+          </View>
+        )}
       </Pressable>
     );
   }
@@ -114,20 +126,21 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   skyCity: { ...typography.h2, ...skyText },
   skyForecast: { ...typography.caption, ...skyText, opacity: 0.9 },
   skyTemp: { ...typography.display, fontSize: 40, letterSpacing: -1, ...skyText },
+  skyAttached: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   alertRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs + 2,
-    alignSelf: 'flex-start',
-    marginLeft: spacing.md,
-    marginBottom: spacing.sm + 2,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: colors.border,
+    borderBottomLeftRadius: radius.lg,
+    borderBottomRightRadius: radius.lg,
   },
-  dot: { width: 8, height: 8, borderRadius: radius.pill },
-  alertText: { ...typography.caption, fontFamily: fonts.bold, color: '#FFFFFF', flexShrink: 1 },
+  alertText: { ...typography.bodySmall, fontFamily: fonts.semiBold, fontSize: 13.5, color: colors.text, flexShrink: 1 },
   plainCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,

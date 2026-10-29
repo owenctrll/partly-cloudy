@@ -2,15 +2,15 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { LocationCard } from '../components/LocationCard';
-import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
+import { LocationCard, RowPosition } from '../components/LocationCard';
+import { AlertEntry, AlertsNowPanel } from '../components/AlertsNowPanel';
 import { CurrentLocationCard } from '../components/CurrentLocationCard';
 import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/ThemeContext';
 import { SkyBackdrop } from '../components/SkyBackdrop';
 import { tintForCondition } from '../utils/skyTint';
-import { severityRank } from '../utils/severity';
+import { compareAlerts } from '../utils/alertLevel';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
 import { useCurrentLocation } from '../locations/useCurrentLocation';
@@ -29,10 +29,11 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 // follows the phone's location (locations/useCurrentLocation.ts) and can be
 // turned off in Settings.
 //
-// Favorites (saved on the phone, settings/DashboardSettingsContext.tsx) come
-// first, then everything else; in each group, locations with alerts lead.
-// The alert banner only shows for an alert outside the favorites, which
-// could otherwise be far down the list.
+// Alerts come first: the Alerts now panel lists every active alert across
+// the saved places and the current location, most urgent first. Then the
+// current-location card, then Favorites (saved on the phone,
+// settings/DashboardSettingsContext.tsx) and everything else; in each group,
+// locations with alerts lead.
 
 type DashboardNavProp = NativeStackNavigationProp<RootStackParamList, 'Dashboard'>;
 
@@ -54,6 +55,7 @@ export function DashboardScreen() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
+  const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [weather, setWeather] = useState<Record<string, LocationWeather>>({});
   const [weatherFailedCount, setWeatherFailedCount] = useState(0);
   const [weatherLoading, setWeatherLoading] = useState(true);
@@ -63,6 +65,7 @@ export function DashboardScreen() {
     const result = await fetchTopAlerts(locations);
     setAlerts(result.alerts);
     setFailedCount(result.failedCount);
+    setAlertsLoaded(true);
   }, [locations]);
 
   const loadWeather = useCallback(async () => {
@@ -86,24 +89,17 @@ export function DashboardScreen() {
   };
 
   const { favorites, others } = useMemo(() => {
-    const bySeverity = [...locations].sort(
-      (a, b) => severityRank(alerts[a.id]?.severity) - severityRank(alerts[b.id]?.severity),
-    );
+    // Places with alerts first, most urgent first; the rest keep their order.
+    const byUrgency = [...locations].sort((a, b) => {
+      const alertA = alerts[a.id], alertB = alerts[b.id];
+      if (alertA && alertB) return compareAlerts(alertA, alertB);
+      return alertA ? -1 : alertB ? 1 : 0;
+    });
     return {
-      favorites: bySeverity.filter(loc => favoriteIds.includes(loc.id)),
-      others: bySeverity.filter(loc => !favoriteIds.includes(loc.id)),
+      favorites: byUrgency.filter(loc => favoriteIds.includes(loc.id)),
+      others: byUrgency.filter(loc => !favoriteIds.includes(loc.id)),
     };
   }, [locations, alerts, favoriteIds]);
-
-  // With no favorites, alerted locations already lead the one list, so the
-  // banner would just repeat the first card.
-  const bannerEntry = useMemo(() => {
-    if (favorites.length === 0) return null;
-    const withAlerts = others.filter(loc => alerts[loc.id]);
-    if (withAlerts.length === 0) return null;
-    const topLocation = withAlerts[0]; // already severity-sorted
-    return { location: topLocation, alert: alerts[topLocation.id], count: withAlerts.length };
-  }, [favorites, others, alerts]);
 
   // Group labels only once there's something to separate.
   const sections = useMemo(
@@ -136,12 +132,40 @@ export function DashboardScreen() {
 
   const handleAddLocationPress = () => navigation.navigate('AddLocation');
 
+  // Every place's alert for the panel. The current location is often one of
+  // the saved places too; then it's listed once, as "your location".
+  const placeName = (loc: SavedLocation) => (loc.state ? `${loc.city}, ${loc.state}` : loc.city);
+  const currentName = current.status === 'ready' ? placeName(current.location) : null;
+  const currentIsSaved = currentName !== null && locations.some(loc => placeName(loc) === currentName);
+  const alertEntries: AlertEntry[] = locations
+    .filter(loc => alerts[loc.id])
+    .map(loc => ({
+      key: loc.id,
+      place: placeName(loc),
+      isCurrentLocation: placeName(loc) === currentName,
+      alert: alerts[loc.id],
+      onPress: () => openDetail(loc),
+    }));
+  if (current.status === 'ready' && current.alert && !currentIsSaved) {
+    alertEntries.push({
+      key: 'current-location',
+      place: placeName(current.location),
+      isCurrentLocation: true,
+      alert: current.alert,
+      onPress: openCurrentDetail,
+    });
+  }
+  const placeCount = locations.length + (current.status === 'ready' && !currentIsSaved ? 1 : 0);
+  const alertsStatus = !alertsLoaded
+    ? 'loading'
+    : locations.length > 0 && failedCount === locations.length
+    ? 'failed'
+    : 'ready';
+
+  // Alert failures show in the Alerts now panel instead, where they can't be
+  // mistaken for "no alerts".
   const errorMessages = [
     locationsFailed && 'Couldn’t load your saved locations. Pull down to retry.',
-    failedCount > 0 &&
-      (failedCount === locations.length
-        ? 'Couldn’t load alerts. Pull down to retry.'
-        : `Couldn’t load alerts for ${failedCount} location${failedCount === 1 ? '' : 's'}. Pull down to retry.`),
     weatherFailedCount > 0 &&
       (weatherFailedCount === locations.length
         ? 'Couldn’t load weather. Pull down to retry.'
@@ -194,6 +218,13 @@ export function DashboardScreen() {
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
           <>
+            <AlertsNowPanel
+              entries={alertEntries}
+              status={alertsStatus}
+              placeCount={placeCount}
+              failedCount={failedCount}
+            />
+
             <CurrentLocationCard
               state={current}
               onPress={openCurrentDetail}
@@ -202,20 +233,13 @@ export function DashboardScreen() {
               onHide={() => setShowCurrentLocation(false)}
             />
 
-            <AlertSummaryBanner
-              topAlert={bannerEntry?.alert}
-              topLocation={bannerEntry?.location}
-              alertCount={bannerEntry?.count ?? 0}
-              onPress={openDetail}
-            />
-
             {errorMessages.map(message => (
               <Text key={message} style={styles.loadError}>{message}</Text>
             ))}
           </>
         }
         renderSectionHeader={({ section }) =>
-          section.title ? <Text style={styles.sectionLabel}>{section.title}</Text> : null
+          section.title ? <Text style={styles.sectionLabel} accessibilityRole="header">{section.title}</Text> : null
         }
         ListEmptyComponent={
           locationsLoading ? (
@@ -224,8 +248,9 @@ export function DashboardScreen() {
             <Text style={styles.emptyText}>No saved locations yet. Tap + to add one.</Text>
           )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index, section }) => (
           <LocationCard
+            position={rowPosition(index, section.data.length)}
             location={item}
             snapshot={weather[item.id]?.snapshot}
             weatherLoading={weatherLoading}
@@ -240,6 +265,9 @@ export function DashboardScreen() {
     </SkyTintProvider>
   );
 }
+
+const rowPosition = (index: number, count: number): RowPosition =>
+  count === 1 ? 'only' : index === 0 ? 'first' : index === count - 1 ? 'last' : 'middle';
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
@@ -264,8 +292,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     marginBottom: spacing.sm,
   },
   sectionLabel: {
-    ...typography.label,
-    color: colors.textMuted,
+    ...typography.heading,
+    color: colors.accentLarge,
     marginTop: spacing.sm,
     marginBottom: spacing.sm,
   },
