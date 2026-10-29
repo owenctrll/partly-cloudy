@@ -69,10 +69,25 @@ export type WeatherCondition =
   | 'partly-cloudy-night'
   | 'cloudy'
   | 'overcast'
+  | 'drizzle'
   | 'rain'
   | 'thunderstorms'
+  | 'hail'
+  | 'sleet'
   | 'snow'
-  | 'fog';
+  | 'fog'
+  | 'haze'
+  | 'smoke';
+
+// The detail screen's stat tiles, also named after their Meteocons icons.
+export type StatIcon =
+  | 'wind'
+  | 'raindrop'
+  | 'humidity'
+  | 'thermometer-raindrop'
+  | 'sunrise'
+  | 'sunset'
+  | 'barometer';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
@@ -92,6 +107,7 @@ export interface DailyForecast {
 export interface ConditionStat {
   label: string; // e.g. 'Humidity', 'Dew point'
   value: string; // pre-formatted display string, e.g. '64%'
+  icon: StatIcon;
 }
 
 export interface AlertHistoryEntry {

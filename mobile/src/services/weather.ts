@@ -179,25 +179,29 @@ const NO_VALUE = '—';
 // the icon shows the likely sky — otherwise a mostly clear hour shows rain.
 const MIN_PRECIP_CHANCE = 30;
 
-type Sky = 'clear' | 'partly-cloudy' | 'cloudy' | 'overcast' | 'fog';
-type Precip = 'thunderstorms' | 'snow' | 'rain';
+type Sky = 'clear' | 'partly-cloudy' | 'cloudy' | 'overcast' | 'fog' | 'haze' | 'smoke';
+type Precip = 'thunderstorms' | 'sleet' | 'snow' | 'rain';
 
 // NWS icon codes (https://api.weather.gov/icons), grouped by what they show.
+// NWS has no drizzle or hail codes; those come from the text.
 const NWS_SKY: Record<string, Sky> = {
   skc: 'clear', few: 'clear', hot: 'clear', cold: 'clear', wind_skc: 'clear', wind_few: 'clear',
   sct: 'partly-cloudy', wind_sct: 'partly-cloudy',
   bkn: 'cloudy', wind_bkn: 'cloudy',
   ovc: 'overcast', wind_ovc: 'overcast',
-  fog: 'fog', haze: 'fog', smoke: 'fog', dust: 'fog',
+  fog: 'fog', haze: 'haze', dust: 'haze', smoke: 'smoke',
 };
+// Sleet stands in for any wintry mix: ice pellets, freezing rain, and rain
+// with snow.
 const NWS_PRECIP: Record<string, Precip> = {
   tsra: 'thunderstorms', tsra_sct: 'thunderstorms', tsra_hi: 'thunderstorms',
   tornado: 'thunderstorms', hurricane: 'thunderstorms', tropical_storm: 'thunderstorms',
-  snow: 'snow', blizzard: 'snow', sleet: 'snow', fzra: 'snow',
-  rain_snow: 'snow', rain_sleet: 'snow', snow_sleet: 'snow', rain_fzra: 'snow', snow_fzra: 'snow',
+  sleet: 'sleet', fzra: 'sleet',
+  rain_snow: 'sleet', rain_sleet: 'sleet', snow_sleet: 'sleet', rain_fzra: 'sleet', snow_fzra: 'sleet',
+  snow: 'snow', blizzard: 'snow',
   rain: 'rain', rain_showers: 'rain', rain_showers_hi: 'rain',
 };
-const PRECIP_RANK: Precip[] = ['thunderstorms', 'snow', 'rain'];
+const PRECIP_RANK: Precip[] = ['thunderstorms', 'sleet', 'snow', 'rain'];
 
 function withTimeOfDay(sky: Sky, isDaytime: boolean): WeatherCondition {
   if (sky === 'clear' || sky === 'partly-cloudy') return `${sky}-${isDaytime ? 'day' : 'night'}`;
@@ -236,10 +240,15 @@ export function conditionFromText(
   const text = description?.toLowerCase() ?? '';
   if (precipitationChance === null || precipitationChance >= MIN_PRECIP_CHANCE) {
     if (/thunder|t-storm/.test(text)) return 'thunderstorms';
-    if (/snow|sleet|flurr|ice|freezing|blizzard/.test(text)) return 'snow';
-    if (/rain|shower|drizzle/.test(text)) return 'rain';
+    if (text.includes('hail')) return 'hail';
+    if (/sleet|freezing|ice pellets|wintry mix|rain and snow|snow and rain/.test(text)) return 'sleet';
+    if (/snow|flurr|ice|blizzard/.test(text)) return 'snow';
+    if (/rain|shower/.test(text)) return 'rain';
+    if (text.includes('drizzle')) return 'drizzle';
   }
-  if (/fog|mist|haze|smoke|dust/.test(text)) return 'fog';
+  if (text.includes('smoke')) return 'smoke';
+  if (/haze|dust/.test(text)) return 'haze';
+  if (/fog|mist/.test(text)) return 'fog';
   if (text.includes('overcast')) return 'overcast';
   if (/partly|mostly sunny|mostly clear/.test(text)) return withTimeOfDay('partly-cloudy', isDaytime);
   if (text.includes('cloudy')) return 'cloudy';
@@ -273,10 +282,12 @@ export function isDaytimeAt(at: string | null, sunrise: string | null, sunset: s
 }
 
 function periodCondition(period: BackendForecastPeriod): WeatherCondition {
-  return (
-    conditionFromNwsIcon(period.icon) ??
-    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance)
-  );
+  const fromText = () =>
+    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance);
+  const fromIcon = conditionFromNwsIcon(period.icon);
+  // NWS draws drizzle with its rain icon; only the text says which.
+  if (fromIcon === 'rain' && fromText() === 'drizzle') return 'drizzle';
+  return fromIcon ?? fromText();
 }
 
 function toCompass(degrees: number | null): string {
@@ -356,17 +367,18 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
   const windSpeedMph = current?.windSpeed ?? nextHour?.windSpeed ?? null;
   const precipitationChance = current?.precipitationChance ?? nextHour?.precipitationChance ?? 0;
 
-  const stats: ConditionStat[] = [
-    { label: 'Wind', value: formatWind(windSpeedMph, windDirection) },
-    { label: 'Precip. chance', value: `${Math.round(precipitationChance)}%` },
+  const allStats: ConditionStat[] = [
+    { label: 'Wind', value: formatWind(windSpeedMph, windDirection), icon: 'wind' },
+    { label: 'Precip. chance', value: `${Math.round(precipitationChance)}%`, icon: 'raindrop' },
     // The detail screen shows these in pairs (2 columns); keep Sunrise and
     // Sunset on the same row.
-    { label: 'Humidity', value: current?.humidity != null ? `${Math.round(current.humidity)}%` : NO_VALUE },
-    { label: 'Dew point', value: current?.dewPoint != null ? `${Math.round(current.dewPoint)}°F` : NO_VALUE },
-    { label: 'Sunrise', value: formatClockTime(raw.sunrise) },
-    { label: 'Sunset', value: formatClockTime(raw.sunset) },
-    { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE },
-  ].filter(stat => stat.value !== NO_VALUE); // a tile with just "—" isn't worth showing
+    { label: 'Humidity', value: current?.humidity != null ? `${Math.round(current.humidity)}%` : NO_VALUE, icon: 'humidity' },
+    { label: 'Dew point', value: current?.dewPoint != null ? `${Math.round(current.dewPoint)}°F` : NO_VALUE, icon: 'thermometer-raindrop' },
+    { label: 'Sunrise', value: formatClockTime(raw.sunrise), icon: 'sunrise' },
+    { label: 'Sunset', value: formatClockTime(raw.sunset), icon: 'sunset' },
+    { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE, icon: 'barometer' },
+  ];
+  const stats = allStats.filter(stat => stat.value !== NO_VALUE); // a tile with just "—" isn't worth showing
 
   // If a missing stat above them pushed Sunrise into the right column, move
   // the stat before Sunrise to after Sunset so the pair shares a row again.

@@ -15,10 +15,15 @@ const STOCK: Record<WeatherCondition, AnimationObject> = {
   'partly-cloudy-night': require('../assets/meteocons/fill/partly-cloudy-night.json'),
   cloudy: require('../assets/meteocons/fill/cloudy.json'),
   overcast: require('../assets/meteocons/fill/overcast.json'),
+  drizzle: require('../assets/meteocons/fill/drizzle.json'),
   rain: require('../assets/meteocons/fill/rain.json'),
   thunderstorms: require('../assets/meteocons/fill/thunderstorms.json'),
+  hail: require('../assets/meteocons/fill/hail.json'),
+  sleet: require('../assets/meteocons/fill/sleet.json'),
   snow: require('../assets/meteocons/fill/snow.json'),
   fog: require('../assets/meteocons/fill/fog.json'),
+  haze: require('../assets/meteocons/fill/haze.json'),
+  smoke: require('../assets/meteocons/fill/smoke.json'),
 };
 const LIGHT_THEME: Record<WeatherCondition, AnimationObject> = {
   'clear-day': require('../assets/meteocons/fill-light/clear-day.json'),
@@ -27,10 +32,15 @@ const LIGHT_THEME: Record<WeatherCondition, AnimationObject> = {
   'partly-cloudy-night': require('../assets/meteocons/fill-light/partly-cloudy-night.json'),
   cloudy: require('../assets/meteocons/fill-light/cloudy.json'),
   overcast: require('../assets/meteocons/fill-light/overcast.json'),
+  drizzle: require('../assets/meteocons/fill-light/drizzle.json'),
   rain: require('../assets/meteocons/fill-light/rain.json'),
   thunderstorms: require('../assets/meteocons/fill-light/thunderstorms.json'),
+  hail: require('../assets/meteocons/fill-light/hail.json'),
+  sleet: require('../assets/meteocons/fill-light/sleet.json'),
   snow: require('../assets/meteocons/fill-light/snow.json'),
   fog: require('../assets/meteocons/fill-light/fog.json'),
+  haze: require('../assets/meteocons/fill-light/haze.json'),
+  smoke: require('../assets/meteocons/fill-light/smoke.json'),
 };
 
 export const CONDITION_LABELS: Record<WeatherCondition, string> = {
@@ -40,10 +50,15 @@ export const CONDITION_LABELS: Record<WeatherCondition, string> = {
   'partly-cloudy-night': 'Partly cloudy',
   cloudy: 'Cloudy',
   overcast: 'Overcast',
+  drizzle: 'Drizzle',
   rain: 'Rain',
   thunderstorms: 'Thunderstorms',
+  hail: 'Hail',
+  sleet: 'Sleet',
   snow: 'Snow',
   fog: 'Fog',
+  haze: 'Haze',
+  smoke: 'Smoke',
 };
 
 interface Props {

@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { Star } from '../components/Star';
+import { StatIcon } from '../components/StatIcon';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
@@ -183,8 +184,11 @@ export function DetailScreen({ navigation, route }: Props) {
                 <View style={styles.statsGrid}>
                     {weather.stats.map(stat => (
                         <View key={stat.label} style={styles.statChip}>
-                            <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
-                            <Text style={styles.statValue}>{stat.value}</Text>
+                            <StatIcon name={stat.icon} size={36} />
+                            <View style={styles.statTextGroup}>
+                                <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
+                                <Text style={styles.statValue}>{stat.value}</Text>
+                            </View>
                         </View>
                     ))}
                 </View>
@@ -226,7 +230,7 @@ export function DetailScreen({ navigation, route }: Props) {
                     <View>
                         {weather.daily.map((day, i) => (
                             <View key={i} style={styles.dayRow}>
-                                <Text style={styles.dayLabel}>{day.label}</Text>
+                                <Text style={styles.dayLabel} numberOfLines={1}>{day.label}</Text>
                                 <WeatherIcon condition={day.condition} size={32} />
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
                                 <Text style={styles.dayTemps}>
@@ -331,8 +335,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
     statChip: {
         width: '48.5%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
-        padding: spacing.sm, gap: 2,
+        padding: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     },
+    statTextGroup: { flex: 1, gap: 2 },
     statLabel: { ...typography.micro, color: colors.textMuted },
     statValue: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     forecastSection: { gap: spacing.sm },
@@ -355,7 +360,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
         paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
     },
-    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 52 },
+    // Wide enough for "Tonight", the longest label.
+    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 64 },
     dayTemps: { ...typography.body, marginLeft: 'auto' },
     dayHi: { fontFamily: fonts.bold, color: colors.text },
     aiSummaryCard: {
