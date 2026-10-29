@@ -37,6 +37,7 @@ const pairings = (c: ThemeColors): [string, string, string, number][] => [
     [`${level} on surface`, c.severity[level], c.surface, 4.5],
     [`${level} on surfaceAlt`, c.severity[level], c.surfaceAlt, 4.5],
     [`${level} on its soft background`, c.severity[level], c.severitySoft[level], 4.5],
+    [`Take action badge text on ${level}`, c.onAccent, c.severity[level], 4.5],
     [`text on ${level} soft background`, c.text, c.severitySoft[level], 4.5],
     [`textMuted on ${level} soft background`, c.textMuted, c.severitySoft[level], 4.5],
   ] as [string, string, string, number][]),
