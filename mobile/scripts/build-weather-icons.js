@@ -1,9 +1,12 @@
 // Copies the Meteocons Fill Lottie files the app uses into
 // src/assets/meteocons/fill, and writes light-theme copies to
 // src/assets/meteocons/fill-light with darker clouds. The stock clouds are
-// near-white and almost disappear on the light theme's cream background.
-// The stat tiles use the Monochrome style instead, kept quiet in each theme's
-// muted text color, in src/assets/meteocons/stats/{light,dark}.
+// near-white and almost disappear on the light theme's background.
+// The detail screen's stats use the Monochrome style instead, kept quiet in
+// each theme's muted text color and held still, in
+// src/assets/meteocons/stats/{light,dark}. That includes the eight
+// wind-direction arrows; each points the way its name says (wind-direction-n
+// points north), so a wind from the south uses wind-direction-n.
 //
 // Run after changing ICONS or the Meteocons version:
 //   node scripts/build-weather-icons.js
@@ -26,6 +29,8 @@ const ICONS = [
 // Keep in sync with StatIcon in src/types/index.ts.
 const STAT_ICONS = [
   'wind', 'raindrop', 'humidity', 'thermometer-raindrop', 'sunrise', 'sunset', 'barometer',
+  'wind-direction-n', 'wind-direction-ne', 'wind-direction-e', 'wind-direction-se',
+  'wind-direction-s', 'wind-direction-sw', 'wind-direction-w', 'wind-direction-nw',
 ];
 
 const LIGHT_THEME_COLORS = {
@@ -37,8 +42,10 @@ const LIGHT_THEME_COLORS = {
 };
 // Monochrome draws in black, with white for cut-outs (humidity's "%").
 // These are textMuted and surface from src/constants/theme.ts; keep in sync.
-const STAT_LIGHT_THEME_COLORS = { '#000000': '#6e6253', '#ffffff': '#fffcf6' };
-const STAT_DARK_THEME_COLORS = { '#000000': '#a79a87', '#ffffff': '#25211b' };
+// They use the neutral (overcast) palette; the sky tints shift textMuted only
+// slightly, and an icon can't follow the tint once it's built.
+const STAT_LIGHT_THEME_COLORS = { '#000000': '#5b6168', '#ffffff': '#fcfcfd' };
+const STAT_DARK_THEME_COLORS = { '#000000': '#9da1a7', '#ffffff': '#1d1f22' };
 
 const toHex = rgb => '#' + rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 const fromHex = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -70,10 +77,24 @@ function removeDashes(node) {
   Object.values(node).forEach(removeDashes);
 }
 
+// The wind-direction arrows wobble a few degrees each way. Held at the first
+// frame they'd sit tilted, so the wobble is replaced with its midpoint.
+function steadyRotation(node) {
+  if (Array.isArray(node)) return node.forEach(steadyRotation);
+  if (!node || typeof node !== 'object') return;
+  if (node.r && node.r.a === 1 && node.r.k.length >= 2) {
+    node.r = { a: 0, k: (node.r.k[0].s[0] + node.r.k[1].s[0]) / 2 };
+  }
+  Object.values(node).forEach(steadyRotation);
+}
+
 const recolored = (raw, colors, still = false) => {
   const json = JSON.parse(raw);
   recolor(json, colors);
-  if (still) removeDashes(json);
+  if (still) {
+    removeDashes(json);
+    steadyRotation(json);
+  }
   return JSON.stringify(json);
 };
 

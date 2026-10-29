@@ -17,6 +17,14 @@ const DARK_THEME: Record<StatIconName, AnimationObject> = {
   sunrise: require('../assets/meteocons/stats/dark/sunrise.json'),
   sunset: require('../assets/meteocons/stats/dark/sunset.json'),
   barometer: require('../assets/meteocons/stats/dark/barometer.json'),
+  'wind-direction-n': require('../assets/meteocons/stats/dark/wind-direction-n.json'),
+  'wind-direction-ne': require('../assets/meteocons/stats/dark/wind-direction-ne.json'),
+  'wind-direction-e': require('../assets/meteocons/stats/dark/wind-direction-e.json'),
+  'wind-direction-se': require('../assets/meteocons/stats/dark/wind-direction-se.json'),
+  'wind-direction-s': require('../assets/meteocons/stats/dark/wind-direction-s.json'),
+  'wind-direction-sw': require('../assets/meteocons/stats/dark/wind-direction-sw.json'),
+  'wind-direction-w': require('../assets/meteocons/stats/dark/wind-direction-w.json'),
+  'wind-direction-nw': require('../assets/meteocons/stats/dark/wind-direction-nw.json'),
 };
 const LIGHT_THEME: Record<StatIconName, AnimationObject> = {
   wind: require('../assets/meteocons/stats/light/wind.json'),
@@ -26,6 +34,14 @@ const LIGHT_THEME: Record<StatIconName, AnimationObject> = {
   sunrise: require('../assets/meteocons/stats/light/sunrise.json'),
   sunset: require('../assets/meteocons/stats/light/sunset.json'),
   barometer: require('../assets/meteocons/stats/light/barometer.json'),
+  'wind-direction-n': require('../assets/meteocons/stats/light/wind-direction-n.json'),
+  'wind-direction-ne': require('../assets/meteocons/stats/light/wind-direction-ne.json'),
+  'wind-direction-e': require('../assets/meteocons/stats/light/wind-direction-e.json'),
+  'wind-direction-se': require('../assets/meteocons/stats/light/wind-direction-se.json'),
+  'wind-direction-s': require('../assets/meteocons/stats/light/wind-direction-s.json'),
+  'wind-direction-sw': require('../assets/meteocons/stats/light/wind-direction-sw.json'),
+  'wind-direction-w': require('../assets/meteocons/stats/light/wind-direction-w.json'),
+  'wind-direction-nw': require('../assets/meteocons/stats/light/wind-direction-nw.json'),
 };
 
 interface Props {

@@ -67,9 +67,10 @@ interface Props {
   onSky?: boolean; // drawn on a SkyCard rather than the theme's surface
 }
 
-// The sun's rays spin through a full turn every 6 seconds, which is a lot of
-// motion with several suns on screen. In lists the sun holds still; on the
-// sky card it turns at a third of the speed.
+// Only the icons on the sky cards move. Everywhere else (forecast rows,
+// location cards) they hold still, so a screen full of icons isn't busy.
+// The sun's rays spin through a full turn every 6 seconds, so on the sky
+// card it turns at a third of the speed.
 const HAS_SUN = new Set<WeatherCondition>(['clear-day', 'partly-cloudy-day']);
 // Set as speed, not duration: lottie-react-native rounds the speed it works
 // out from a duration to a whole number, so 6s → 18s became speed 0.
@@ -78,7 +79,7 @@ const SLOW_SUN_SPEED = 1 / 3;
 export function WeatherIcon({ condition, size, onSky }: Props) {
   const { scheme } = useTheme();
   const source = scheme === 'light' && !onSky ? LIGHT_THEME[condition] : STOCK[condition];
-  const still = HAS_SUN.has(condition) && !onSky;
+  const still = !onSky;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={CONDITION_LABELS[condition]}>
       <LottieView

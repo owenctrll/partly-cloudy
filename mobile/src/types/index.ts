@@ -87,7 +87,16 @@ export type StatIcon =
   | 'thermometer-raindrop'
   | 'sunrise'
   | 'sunset'
-  | 'barometer';
+  | 'barometer'
+  // Arrows pointing the way the wind blows (wind-direction-n points north).
+  | 'wind-direction-n'
+  | 'wind-direction-ne'
+  | 'wind-direction-e'
+  | 'wind-direction-se'
+  | 'wind-direction-s'
+  | 'wind-direction-sw'
+  | 'wind-direction-w'
+  | 'wind-direction-nw';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
