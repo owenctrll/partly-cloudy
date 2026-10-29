@@ -37,7 +37,8 @@ All UI must meet WCAG 2.x AA:
   `src/assets/meteocons/`. A new weather condition also needs the
   `WeatherCondition` type, the NWS and text mapping in
   `src/services/weather.ts`, both maps in `WeatherIcon.tsx`, `SKY_FOR` in
-  `SkyCard.tsx`, and tests in `__tests__/weatherCondition.test.ts`.
+  `SkyCard.tsx`, `TINT_FOR` in `src/utils/skyTint.ts`, and tests in
+  `__tests__/weatherCondition.test.ts`.
 - Match the surrounding code's comment style: comments explain why, in
   plain sentences.
 

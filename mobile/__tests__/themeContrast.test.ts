@@ -1,4 +1,4 @@
-import { darkColors, lightColors, ThemeColors } from '../src/constants/theme';
+import { ThemeColors, tintedColors } from '../src/constants/theme';
 
 // WCAG 2.x contrast for every text/background pairing the app uses, so a
 // color change can't quietly drop below AA. Small text needs 4.5:1; the
@@ -42,10 +42,13 @@ const pairings = (c: ThemeColors): [string, string, string, number][] => [
   ] as [string, string, string, number][]),
 ];
 
-describe.each([
-  ['light', lightColors],
-  ['dark', darkColors],
-])('%s theme contrast', (_, colors) => {
+// Every sky tint in both modes: the overcast (neutral) palettes and the
+// clear-day and night tints.
+describe.each(
+  (['light', 'dark'] as const).flatMap(scheme =>
+    (['cloudy', 'day', 'night'] as const).map(tint => [`${scheme} ${tint}`, tintedColors(scheme, tint)] as const),
+  ),
+)('%s contrast', (_, colors) => {
   it.each(pairings(colors))('%s', (_name, fg, bg, min) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(min);
   });

@@ -6,10 +6,11 @@
  */
 
 import React, {useEffect, useState} from 'react';
-import {StatusBar} from 'react-native';
+import {StatusBar, View} from 'react-native';
 import {
   SafeAreaProvider,
   SafeAreaView,
+  useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
 // Firebase Authentication functions.
@@ -25,7 +26,7 @@ import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 
 // Normal application navigation.
 import {AppNavigator} from './src/navigation/AppNavigator';
-import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
+import {ThemeProvider, useScreenTopColor, useTheme} from './src/theme/ThemeContext';
 import {NotificationSettingsProvider} from './src/settings/NotificationSettingsContext';
 import {DashboardSettingsProvider} from './src/settings/DashboardSettingsContext';
 import {LocationsProvider} from './src/locations/LocationsContext';
@@ -36,6 +37,10 @@ const SHOW_DEVELOPER_TESTS = false;
 
 function AppContent() {
   const {colors, scheme} = useTheme();
+  // The strip behind the status bar matches the top of the focused screen,
+  // which may be tinted by its sky (see useClaimScreenTint).
+  const topColor = useScreenTopColor();
+  const insets = useSafeAreaInsets();
 
   // Stores the current Firebase user.
   // null means there is no signed-in user.
@@ -79,7 +84,9 @@ function AppContent() {
     <>
       <StatusBar barStyle={scheme === 'dark' ? 'light-content' : 'dark-content'} />
 
+      <View style={{height: insets.top, backgroundColor: topColor}} />
       <SafeAreaView
+        edges={['left', 'right', 'bottom']}
         style={{
           flex: 1,
           backgroundColor: colors.background,

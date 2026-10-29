@@ -1,0 +1,28 @@
+import type { ScreenTint } from '../constants/theme';
+import type { WeatherCondition } from '../types';
+
+// Which screen tint a condition gets. Only clear and partly cloudy skies
+// tint the screen; every grayer sky (rain, storms, snow, fog) uses the
+// neutral overcast colors, the same way SkyCard's SKY_FOR groups them.
+const TINT_FOR: Record<WeatherCondition, ScreenTint> = {
+  'clear-day': 'day',
+  'partly-cloudy-day': 'day',
+  cloudy: 'cloudy',
+  overcast: 'cloudy',
+  drizzle: 'cloudy',
+  rain: 'cloudy',
+  thunderstorms: 'cloudy',
+  hail: 'cloudy',
+  sleet: 'cloudy',
+  snow: 'cloudy',
+  fog: 'cloudy',
+  haze: 'cloudy',
+  smoke: 'cloudy',
+  'clear-night': 'night',
+  'partly-cloudy-night': 'night',
+};
+
+/** Neutral when the condition isn't known yet (still loading, or failed). */
+export function tintForCondition(condition?: WeatherCondition): ScreenTint {
+  return condition ? TINT_FOR[condition] : 'cloudy';
+}

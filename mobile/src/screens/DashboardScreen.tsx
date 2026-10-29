@@ -7,7 +7,9 @@ import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
 import { CurrentLocationCard } from '../components/CurrentLocationCard';
 import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
-import { useThemedStyles } from '../theme/ThemeContext';
+import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/ThemeContext';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { tintForCondition } from '../utils/skyTint';
 import { severityRank } from '../utils/severity';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
@@ -35,7 +37,6 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 type DashboardNavProp = NativeStackNavigationProp<RootStackParamList, 'Dashboard'>;
 
 export function DashboardScreen() {
-  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<DashboardNavProp>();
   const {
     locations,
@@ -45,6 +46,11 @@ export function DashboardScreen() {
   } = useLocations();
   const { state: current, refresh: refreshCurrent, requestPermission } = useCurrentLocation();
   const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
+  // The dashboard takes its tint from the current location's sky, or stays
+  // neutral when there's no current location to go by.
+  const tint = tintForCondition(current.status === 'ready' ? current.weather.snapshot.condition : undefined);
+  useClaimScreenTint(tint);
+  const styles = useThemedStyles(makeStyles, tint);
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
@@ -143,6 +149,9 @@ export function DashboardScreen() {
   ].filter((message): message is string => Boolean(message));
 
   return (
+    <SkyTintProvider tint={tint}>
+    <View style={styles.screen}>
+    <SkyBackdrop />
     <View style={styles.container}>
       <SideMenu
         visible={menuOpen}
@@ -227,11 +236,14 @@ export function DashboardScreen() {
         )}
       />
     </View>
+    </View>
+    </SkyTintProvider>
   );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  screen: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

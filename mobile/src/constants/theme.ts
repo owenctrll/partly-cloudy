@@ -71,6 +71,42 @@ export const lightColors: ThemeColors = {
   },
 };
 
+// Screens with a sky (the dashboard, a location's detail) tint their
+// neutrals toward it: a cool blue on a clear day, deep navy at night. The
+// overcast palettes above are the neutral ones, used by every other sky and
+// by screens without one.
+export type ScreenTint = 'day' | 'cloudy' | 'night';
+
+const SKY_TINTS: Record<'light' | 'dark', Record<'day' | 'night', Partial<ThemeColors>>> = {
+  light: {
+    day: {
+      background: '#EDF3F9', surface: '#FBFDFF', surfaceAlt: '#E1EAF3', accent: '#8A5300', accentSoft: '#FBEFD9',
+      text: '#16202B', textMuted: '#526273', border: '#D1DDE9', wash: '#D3E3F3', isobar: '#2F6A9E',
+    },
+    night: {
+      background: '#EEEFF7', surface: '#FCFCFF', surfaceAlt: '#E2E4F0', accent: '#8A5300', accentSoft: '#FAEFDC',
+      text: '#171A2C', textMuted: '#585D78', border: '#D4D7E6', wash: '#D9DCF1', isobar: '#4A55A0',
+    },
+  },
+  dark: {
+    day: {
+      background: '#0F1621', surface: '#17212E', surfaceAlt: '#202C3B', accent: '#F2AE45', accentLarge: '#F2AE45',
+      accentSoft: '#2B261D', onAccent: '#0F1621', text: '#E8EEF4', textMuted: '#95A4B5', border: '#2A3747',
+      wash: '#172843', isobar: '#8DB6E0',
+    },
+    night: {
+      background: '#0B1020', surface: '#131A2F', surfaceAlt: '#1B2340', accent: '#F2AE45', accentLarge: '#F2AE45',
+      accentSoft: '#2A2620', onAccent: '#0B1020', text: '#E8E9F2', textMuted: '#959CB8', border: '#252E4B',
+      wash: '#111A3C', isobar: '#9AA8E8',
+    },
+  },
+};
+
+export function tintedColors(scheme: 'light' | 'dark', tint: ScreenTint): ThemeColors {
+  const base = scheme === 'light' ? lightColors : darkColors;
+  return tint === 'cloudy' ? base : { ...base, ...SKY_TINTS[scheme][tint] };
+}
+
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
 // pill: fully round ends — circles, dots, segmented toggles, tags.
 export const radius = { sm: 6, md: 12, lg: 20, pill: 999 };

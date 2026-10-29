@@ -8,7 +8,9 @@ import { Star } from '../components/Star';
 import { StatIcon } from '../components/StatIcon';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
@@ -38,8 +40,6 @@ const formatObservedAgo = (iso: string) => {
 };
 
 export function DetailScreen({ navigation, route }: Props) {
-    const { colors } = useTheme();
-    const styles = useThemedStyles(makeStyles);
     const { location, alert, isCurrentLocation } = route.params;
     const { remove: removeLocation } = useLocations();
     const { isFavorite, toggleFavorite } = useDashboardSettings();
@@ -98,7 +98,17 @@ export function DetailScreen({ navigation, route }: Props) {
     ].filter(Boolean).join(' · ');
     const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
 
+    // The screen takes its tint from this location's sky (neutral until the
+    // weather loads), and so does everything on it.
+    const tint = tintForCondition(snapshot?.condition);
+    useClaimScreenTint(tint);
+    const { colors } = useTheme(tint);
+    const styles = useThemedStyles(makeStyles, tint);
+
     return (
+        <SkyTintProvider tint={tint}>
+        <View style={styles.screen}>
+        <SkyBackdrop />
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
@@ -290,11 +300,14 @@ export function DetailScreen({ navigation, route }: Props) {
                 </Pressable>
             )}
         </ScrollView>
+        </View>
+        </SkyTintProvider>
     );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    screen: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1 },
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
     headerRow: { flexDirection: 'row', justifyContent: 'space-between' },
     backButton: {
