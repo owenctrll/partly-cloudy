@@ -133,7 +133,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* ACCOUNT */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        <Text style={styles.sectionLabel}>Account</Text>
         <View style={styles.card}>
           {editingName ? (
             <View style={styles.row}>
@@ -186,7 +186,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* APPEARANCE */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>APPEARANCE</Text>
+        <Text style={styles.sectionLabel}>Appearance</Text>
         <View style={styles.tabToggle}>
           {APPEARANCE_OPTIONS.map(option => {
             const selected = preference === option.value;
@@ -209,7 +209,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* DASHBOARD */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>DASHBOARD</Text>
+        <Text style={styles.sectionLabel}>Dashboard</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.rowText}>
@@ -228,7 +228,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* NOTIFICATIONS */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
+        <Text style={styles.sectionLabel}>Notifications</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.rowText}>
@@ -246,7 +246,7 @@ export function SettingsScreen({ navigation }: Props) {
       </View>
 
       <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>NOTIFY ME FOR</Text>
+        <Text style={styles.sectionLabel}>Notify me for</Text>
         <View style={styles.tabToggle}>
           {SEVERITY_OPTIONS.map(option => {
             const selected = settings.minimumSeverity === option.value;
@@ -272,7 +272,7 @@ export function SettingsScreen({ navigation }: Props) {
       </View>
 
       <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>SEND ALERTS BY</Text>
+        <Text style={styles.sectionLabel}>Send alerts by</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Push notification</Text>
@@ -306,7 +306,7 @@ export function SettingsScreen({ navigation }: Props) {
       </View>
 
       <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>LOCATIONS</Text>
+        <Text style={styles.sectionLabel}>Locations</Text>
         <View style={styles.card}>
           {locations.length === 0 && (
             <View style={styles.row}>
@@ -330,7 +330,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* ABOUT */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>ABOUT</Text>
+        <Text style={styles.sectionLabel}>About</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Version</Text>

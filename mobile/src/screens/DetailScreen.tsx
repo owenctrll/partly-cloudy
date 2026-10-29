@@ -150,7 +150,7 @@ export function DetailScreen({ navigation, route }: Props) {
                 <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
                     <View style={styles.alertEyebrowRow}>
                         <View style={[styles.dot, { backgroundColor: colors.severity[alert.severity] }]} />
-                        <Text style={styles.eyebrow}>ACTIVE ALERT · {alert.severity.toUpperCase()}</Text>
+                        <Text style={styles.eyebrow}>Active alert, {alert.severity}</Text>
                     </View>
                     <Text style={styles.alertHeadline}>{alert.headline}</Text>
                     {alert.sections.map((section, i) => (
@@ -167,7 +167,7 @@ export function DetailScreen({ navigation, route }: Props) {
                     ))}
                     {alert.instruction && (
                         <View style={[styles.alertSection, styles.instructionBox]}>
-                            <Text style={styles.sectionLabel}>WHAT TO DO</Text>
+                            <Text style={styles.sectionLabel}>What to do</Text>
                             {/* Separate Texts, not one with "\n\n" — a blank line
                                 leaves too big a gap between paragraphs. */}
                             {alert.instruction.split('\n\n').map((paragraph, i) => (
@@ -187,7 +187,7 @@ export function DetailScreen({ navigation, route }: Props) {
                         <View key={stat.label} style={styles.statChip}>
                             <StatIcon name={stat.icon} size={36} />
                             <View style={styles.statTextGroup}>
-                                <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
+                                <Text style={styles.statLabel}>{stat.label}</Text>
                                 <Text style={styles.statValue}>{stat.value}</Text>
                             </View>
                         </View>
@@ -197,7 +197,7 @@ export function DetailScreen({ navigation, route }: Props) {
 
             <View style={styles.forecastSection}>
                 <View style={styles.forecastHeaderRow}>
-                    <Text style={styles.sectionLabel}>FORECAST</Text>
+                    <Text style={styles.sectionLabel}>Forecast</Text>
                     <View style={styles.tabToggle}>
                         <Pressable
                             onPress={() => setForecastView('hourly')}
@@ -260,7 +260,7 @@ export function DetailScreen({ navigation, route }: Props) {
             <ForecastersTakeCard />
 
             <View style={styles.historySection}>
-                <Text style={styles.sectionLabel}>ALERT HISTORY · PAST 7 DAYS</Text>
+                <Text style={styles.sectionLabel}>Past alerts, last 7 days</Text>
                 {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
                 {history.map(item => (
                     <View key={item.id} style={styles.historyRow}>
@@ -309,7 +309,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         borderTopWidth: 3, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
     },
     alertEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    eyebrow: { ...typography.caption, fontFamily: fonts.bold, letterSpacing: 1, color: colors.textMuted },
+    eyebrow: { ...typography.caption, fontFamily: fonts.bold, color: colors.textMuted },
     alertHeadline: { ...typography.h2, color: colors.text },
     alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
     alertSection: { gap: 4 },
@@ -360,7 +360,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
         padding: spacing.sm, marginRight: spacing.sm,
     },
-    hourLabel: { ...typography.micro, letterSpacing: 0, color: colors.textMuted },
+    hourLabel: { ...typography.micro, color: colors.textMuted },
     hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
     mutedSmall: { ...typography.caption, color: colors.textMuted },
     dayRow: {
@@ -390,7 +390,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     deleteButtonPressed: { opacity: 0.7 },
     deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
     expiredTag: {
-        ...typography.micro, fontFamily: fonts.semiBold, letterSpacing: 0, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
+        ...typography.micro, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
         borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8,
     },
 });

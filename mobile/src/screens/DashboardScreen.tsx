@@ -109,8 +109,8 @@ export function DashboardScreen() {
         : favorites.length === 0
         ? [{ title: '', data: others }]
         : [
-            { title: 'FAVORITES', data: favorites },
-            ...(others.length > 0 ? [{ title: 'OTHER LOCATIONS', data: others }] : []),
+            { title: 'Favorites', data: favorites },
+            ...(others.length > 0 ? [{ title: 'Other locations', data: others }] : []),
           ],
     [locations, favorites, others],
   );

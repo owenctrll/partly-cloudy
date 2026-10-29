@@ -122,7 +122,7 @@ export function LoginScreen() {
           <View key={mode} style={styles.fields}>
             {isSignUp && (
               <View style={styles.field}>
-                <Text style={styles.label}>DISPLAY NAME</Text>
+                <Text style={styles.label}>Display name</Text>
                 <TextInput
                   style={styles.input}
                   value={displayName}
@@ -137,7 +137,7 @@ export function LoginScreen() {
             )}
 
             <View style={styles.field}>
-              <Text style={styles.label}>EMAIL</Text>
+              <Text style={styles.label}>Email</Text>
               <TextInput
                 style={styles.input}
                 value={email}
@@ -152,7 +152,7 @@ export function LoginScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={styles.label}>PASSWORD</Text>
+              <Text style={styles.label}>Password</Text>
               <TextInput
                 style={styles.input}
                 value={password}

@@ -29,7 +29,7 @@ export function ForecastersTakeCard({ take }: Props) {
   if (!take) {
     return (
       <View style={[styles.card, styles.placeholder]}>
-        <Text style={styles.eyebrow}>FORECASTER’S TAKE · COMING SOON</Text>
+        <Text style={styles.eyebrow}>Forecaster’s Take, coming soon</Text>
         <Text style={styles.placeholderText}>
           What the National Weather Service forecasters are thinking about the next few days, in plain
           language: how sure they are, and what could change.
@@ -41,7 +41,7 @@ export function ForecastersTakeCard({ take }: Props) {
   const level = CONFIDENCE_LEVEL[take.confidence];
   return (
     <View style={styles.card}>
-      <Text style={styles.eyebrow}>FORECASTER’S TAKE</Text>
+      <Text style={styles.eyebrow}>Forecaster’s Take</Text>
       <Text style={styles.headline}>{take.headline}</Text>
 
       <View style={styles.confidenceRow} accessible accessibilityLabel={`${CONFIDENCE_LABEL[take.confidence]}. ${take.confidenceReason}`}>
@@ -67,7 +67,7 @@ export function ForecastersTakeCard({ take }: Props) {
       </View>
 
       <View style={styles.changeBox}>
-        <Text style={styles.sectionLabel}>WHAT COULD CHANGE</Text>
+        <Text style={styles.sectionLabel}>What could change</Text>
         <Text style={styles.body}>{take.whatCouldChange}</Text>
       </View>
 
@@ -86,7 +86,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
   },
   placeholder: { borderStyle: 'dashed', gap: spacing.xs },
-  eyebrow: { ...typography.label, letterSpacing: 1, color: colors.accent },
+  eyebrow: { ...typography.label, color: colors.accent },
   placeholderText: { ...typography.body, fontFamily: fonts.italic, color: colors.textMuted, lineHeight: 20 },
   headline: { ...typography.h2, color: colors.text },
   confidenceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

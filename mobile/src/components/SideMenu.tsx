@@ -87,7 +87,7 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
         <Text style={styles.appName}>Partly Cloudy</Text>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>SIGNED IN AS</Text>
+          <Text style={styles.sectionLabel}>Signed in as</Text>
           {!!user?.displayName && <Text style={styles.userName}>{user.displayName}</Text>}
           <Text style={styles.userEmail} numberOfLines={1}>
             {user?.email ?? 'Unknown account'}

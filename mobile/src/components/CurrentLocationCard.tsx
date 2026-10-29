@@ -40,7 +40,7 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
           <View style={styles.skyRow}>
             <WeatherIcon condition={snapshot.condition} size={64} onSky />
             <View style={styles.skyText}>
-              <Text style={styles.eyebrow}>CURRENT LOCATION</Text>
+              <Text style={styles.eyebrow}>Current location</Text>
               <Text style={styles.skyCity} numberOfLines={1}>{place}</Text>
               <Text style={styles.skyForecast} numberOfLines={1}>{snapshot.shortForecast}</Text>
             </View>
@@ -69,7 +69,7 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
 
   return (
     <View style={styles.plainCard}>
-      <Text style={styles.plainEyebrow}>CURRENT LOCATION</Text>
+      <Text style={styles.plainEyebrow}>Current location</Text>
       <Text style={styles.plainMessage}>{message}</Text>
       {actions.length > 0 && (
         <View style={styles.actions}>
