@@ -326,6 +326,52 @@ public class UserController {
         }
     }
 
+    //Register an android device to receivce FCM push notifications.
+    @PostMapping("/me/device-token")
+    public Map<String, Object> registerDevice(
+        @RequestHeader(value = "Authorization", required = false)
+        String authorizationHeader,
+        @RequestBody Map<String, Object> requestBody
+    ){
+        String uid = verifyToken(authorizationHeader);
+
+        try{
+            //Get device information sent by react native
+            Object deviceIdValue = requestBody.get("deviceId");
+            Object fcmTokenValue = requestBody.get("fcmToken");
+
+            //validate the rquest body
+            if(!(deviceIdValue instanceof String) || !(fcmTokenValue instanceof String)) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Device ID and FCM token are required"
+                );
+            }
+
+            String deviceId = ((String) deviceIdValue).trim();
+            String fcmToken = ((String) fcmTokenValue).trim();
+
+            if(deviceId.isEmpty() || fcmToken.isEmpty() || deviceId.contains("/") || deviceId.equals(".") || deviceId.equals("..")) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid device ID or FCM token"
+                );
+            }
+            //save the device registration in firebase
+            firestoreService.registerDevice(uid, deviceId, fcmToken);
+
+            // return a success response
+            return Map.of("registered",true,"message","Device registered successfully");
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception){
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not register device"
+            );
+        }
+    }
+
     // Uses the User class constructor to validate and normalize input.
     // The passwordHash is null because Firebase Auth handles passwords,
     // and this object is never saved - only its cleaned values are used.

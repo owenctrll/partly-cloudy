@@ -312,4 +312,32 @@ public void updateNotificationSettings(
             .get();
 }
 
+// Register a device for an authenticated user and store the fcm token for sending push notifications.
+public void registerDevice(
+        String uid,
+        String deviceId,
+        String fcmToken
+) throws Exception {
+        DocumentSnapshot user = getUser(uid);
+
+        if(!user.exists()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                );
+        }
+
+        Map<String, Object> deviceData = new HashMap<>();
+
+        deviceData.put("fcmToken", fcmToken);
+        deviceData.put("platform", "android");
+        deviceData.put("updatedAt", com.google.cloud.Timestamp.now());
+
+        firestore.collection("users")
+                .document(uid)
+                .collection("devices")
+                .document(deviceId)
+                .set(deviceData)
+                .get();
+}
 }
