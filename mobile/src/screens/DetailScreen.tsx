@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
+import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
 import { StatIcon } from '../components/StatIcon';
 import { SkyCard, skyText } from '../components/SkyCard';
@@ -256,12 +257,7 @@ export function DetailScreen({ navigation, route }: Props) {
                 )}
             </View>
 
-            <View style={styles.aiSummaryCard}>
-                <Text style={styles.aiEyebrow}>AI SUMMARY — NOT YET IMPLEMENTED</Text>
-                <Text style={styles.aiPlaceholderText}>
-                    A short, plain-language summary of current conditions and alerts will appear here once the AI summary feature is built.
-                </Text>
-            </View>
+            <ForecastersTakeCard />
 
             <View style={styles.historySection}>
                 <Text style={styles.sectionLabel}>ALERT HISTORY · PAST 7 DAYS</Text>
@@ -380,12 +376,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     dayHigh: { color: colors.text },
     dayLow: { color: colors.textMuted },
     dayArrow: { fontFamily: fonts.bold, color: colors.textMuted },
-    aiSummaryCard: {
-        backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent,
-        borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
-    },
-    aiEyebrow: { ...typography.label, letterSpacing: 1, color: colors.accent },
-    aiPlaceholderText: { ...typography.body, fontFamily: fonts.italic, color: colors.textMuted, lineHeight: 20 },
     historySection: { gap: spacing.xs },
     historyRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,

@@ -126,3 +126,18 @@ export interface LocationWeather {
   hourly: HourlyForecast[];
   daily: DailyForecast[];
 }
+
+// The Forecaster's Take: Gemini's plain-language summary of the NWS Area
+// Forecast Discussion for the location's forecast office. Planned to come
+// from GET /api/weather/discussion?lat=&lon= (not built yet).
+export type ForecastConfidence = 'high' | 'medium' | 'low';
+
+export interface ForecastersTake {
+  headline: string;
+  confidence: ForecastConfidence;
+  confidenceReason: string; // why the forecasters are that sure, e.g. 'Models agree on the timing'
+  keyPoints: string[]; // 2–4
+  whatCouldChange: string;
+  office: string; // the forecast office, e.g. 'Norman, OK'
+  issuedAt: string; // ISO time NWS issued the discussion
+}
