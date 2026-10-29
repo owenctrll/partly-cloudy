@@ -113,7 +113,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   eyebrow: { ...typography.label, ...skyText, opacity: 0.85 },
   skyCity: { ...typography.h2, ...skyText },
   skyForecast: { ...typography.caption, ...skyText, opacity: 0.9 },
-  skyTemp: { ...typography.h1, fontSize: 40, ...skyText },
+  skyTemp: { ...typography.display, fontSize: 40, letterSpacing: -1, ...skyText },
   alertRow: {
     flexDirection: 'row',
     alignItems: 'center',

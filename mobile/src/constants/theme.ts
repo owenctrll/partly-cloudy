@@ -75,13 +75,15 @@ export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
 // pill: fully round ends — circles, dots, segmented toggles, tags.
 export const radius = { sm: 6, md: 12, lg: 20, pill: 999 };
 
-// Archivo (headings) + Public Sans (body), per the Sprint 1 redesign. The
+// Archivo (headings) + Public Sans (body), per the Sprint 1 redesign, plus
+// Archivo at its widest and heaviest for the big temperatures. The
 // files are in android/app/src/main/assets/fonts — static weights cut from
 // the Google Fonts variable fonts, with their OFL licenses. Android treats
 // each weight as its own family, so pick the weight with fontFamily and
 // never set fontWeight: on a custom font Android fake-bolds it again.
 export const fonts = {
   heading: 'Archivo-Bold',
+  temperature: 'Archivo-ExpandedExtraBold',
   headingSemiBold: 'Archivo-SemiBold',
   regular: 'PublicSans-Regular',
   italic: 'PublicSans-Italic',
@@ -93,7 +95,9 @@ export const fonts = {
 // family — a Text without one falls back to Roboto. Override the weight
 // with fontFamily: fonts.semiBold / fonts.bold.
 export const typography = {
-  display: { fontFamily: fonts.heading, fontSize: 52 }, // detail hero temperature
+  // The big temperatures (detail sky card, current-location card). Expanded
+  // type is wide, so it's pulled in a little.
+  display: { fontFamily: fonts.temperature, fontSize: 52, letterSpacing: -1.5 },
   brand: { fontFamily: fonts.heading, fontSize: 34 }, // app name on the login screen
   h1: { fontFamily: fonts.heading, fontSize: 28 },
   h2: { fontFamily: fonts.headingSemiBold, fontSize: 20 },
