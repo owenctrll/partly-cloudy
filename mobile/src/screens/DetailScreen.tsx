@@ -233,12 +233,23 @@ export function DetailScreen({ navigation, route }: Props) {
                                 <Text style={styles.dayLabel} numberOfLines={1}>{day.label}</Text>
                                 <WeatherIcon condition={day.condition} size={32} />
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
-                                <Text style={styles.dayTemps}>
-                                    {day.highF !== undefined && <Text style={styles.dayHi}>{day.highF}°</Text>}
-                                    {day.lowF !== undefined && (
-                                        <Text style={styles.mutedSmall}>{day.highF !== undefined ? ' ' : ''}{day.lowF}°</Text>
-                                    )}
-                                </Text>
+                                {/* High and low in fixed columns so they line up down
+                                    the list; an evening "Tonight" leaves the high blank. */}
+                                <View
+                                    style={styles.dayTemps}
+                                    accessible
+                                    accessibilityLabel={[
+                                        day.highF !== undefined ? `High ${day.highF}°` : '',
+                                        day.lowF !== undefined ? `Low ${day.lowF}°` : '',
+                                    ].filter(Boolean).join(', ')}
+                                >
+                                    <Text style={[styles.dayTemp, styles.dayHigh]}>
+                                        {day.highF !== undefined && <><Text style={styles.dayArrow}>↑</Text>{day.highF}°</>}
+                                    </Text>
+                                    <Text style={[styles.dayTemp, styles.dayLow]}>
+                                        {day.lowF !== undefined && <><Text style={styles.dayArrow}>↓</Text>{day.lowF}°</>}
+                                    </Text>
+                                </View>
                             </View>
                         ))}
                     </View>
@@ -362,8 +373,13 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     },
     // Wide enough for "Tonight", the longest label.
     dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 64 },
-    dayTemps: { ...typography.body, marginLeft: 'auto' },
-    dayHi: { fontFamily: fonts.bold, color: colors.text },
+    dayTemps: { flexDirection: 'row', marginLeft: 'auto', gap: spacing.sm },
+    // Same size for both, so neither reads as the "main" number; the arrows
+    // say which is which.
+    dayTemp: { ...typography.body, fontFamily: fonts.semiBold, fontVariant: ['tabular-nums'], width: 48, textAlign: 'right' },
+    dayHigh: { color: colors.text },
+    dayLow: { color: colors.textMuted },
+    dayArrow: { fontFamily: fonts.bold, color: colors.textMuted },
     aiSummaryCard: {
         backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent,
         borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
