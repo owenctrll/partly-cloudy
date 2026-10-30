@@ -12,6 +12,9 @@ test('sky codes, with day and night', () => {
   expect(conditionFromNwsIcon(icon('night/ovc'))).toBe('overcast');
   expect(conditionFromNwsIcon(icon('day/wind_sct'))).toBe('partly-cloudy-day');
   expect(conditionFromNwsIcon(icon('day/fog'))).toBe('fog');
+  expect(conditionFromNwsIcon(icon('day/haze'))).toBe('haze');
+  expect(conditionFromNwsIcon(icon('day/dust'))).toBe('haze');
+  expect(conditionFromNwsIcon(icon('night/smoke'))).toBe('smoke');
 });
 
 test('likely precipitation wins over the sky', () => {
@@ -19,7 +22,14 @@ test('likely precipitation wins over the sky', () => {
   expect(conditionFromNwsIcon(icon('day/rain_showers,60/rain_showers,50'))).toBe('rain');
   expect(conditionFromNwsIcon(icon('day/bkn/tsra_hi,90'))).toBe('thunderstorms');
   expect(conditionFromNwsIcon(icon('day/rain,40/tsra_sct,50'))).toBe('thunderstorms');
-  expect(conditionFromNwsIcon(icon('night/rain_snow,70'))).toBe('snow');
+  expect(conditionFromNwsIcon(icon('night/snow,80'))).toBe('snow');
+});
+
+test('a wintry mix shows sleet', () => {
+  expect(conditionFromNwsIcon(icon('night/rain_snow,70'))).toBe('sleet');
+  expect(conditionFromNwsIcon(icon('day/fzra,60'))).toBe('sleet');
+  expect(conditionFromNwsIcon(icon('day/snow,60/sleet,40'))).toBe('sleet');
+  expect(conditionFromNwsIcon(icon('day/rain,40/rain_sleet,50'))).toBe('sleet');
 });
 
 test('unlikely precipitation shows the sky instead', () => {
@@ -44,6 +54,17 @@ test('station descriptions', () => {
   expect(conditionFromText('Thunderstorms and Rain', false)).toBe('thunderstorms');
   expect(conditionFromText('Fog/Mist', true)).toBe('fog');
   expect(conditionFromText('Light Snow', true)).toBe('snow');
+  expect(conditionFromText('Light Drizzle', true)).toBe('drizzle');
+  expect(conditionFromText('Drizzle and Fog/Mist', false)).toBe('drizzle');
+  expect(conditionFromText('Light Rain and Drizzle', true)).toBe('rain');
+  expect(conditionFromText('Freezing Drizzle', true)).toBe('sleet');
+  expect(conditionFromText('Ice Pellets', true)).toBe('sleet');
+  expect(conditionFromText('Hail', true)).toBe('hail');
+  expect(conditionFromText('Thunderstorms and Hail', true)).toBe('thunderstorms');
+  expect(conditionFromText('Haze', true)).toBe('haze');
+  expect(conditionFromText('Smoke', true)).toBe('smoke');
+  expect(conditionFromText('Areas Of Smoke', true)).toBe('smoke');
+  expect(conditionFromText('Widespread Dust', true)).toBe('haze');
 });
 
 test('forecast text ignores unlikely precipitation', () => {

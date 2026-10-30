@@ -15,10 +15,15 @@ const STOCK: Record<WeatherCondition, AnimationObject> = {
   'partly-cloudy-night': require('../assets/meteocons/fill/partly-cloudy-night.json'),
   cloudy: require('../assets/meteocons/fill/cloudy.json'),
   overcast: require('../assets/meteocons/fill/overcast.json'),
+  drizzle: require('../assets/meteocons/fill/drizzle.json'),
   rain: require('../assets/meteocons/fill/rain.json'),
   thunderstorms: require('../assets/meteocons/fill/thunderstorms.json'),
+  hail: require('../assets/meteocons/fill/hail.json'),
+  sleet: require('../assets/meteocons/fill/sleet.json'),
   snow: require('../assets/meteocons/fill/snow.json'),
   fog: require('../assets/meteocons/fill/fog.json'),
+  haze: require('../assets/meteocons/fill/haze.json'),
+  smoke: require('../assets/meteocons/fill/smoke.json'),
 };
 const LIGHT_THEME: Record<WeatherCondition, AnimationObject> = {
   'clear-day': require('../assets/meteocons/fill-light/clear-day.json'),
@@ -27,10 +32,15 @@ const LIGHT_THEME: Record<WeatherCondition, AnimationObject> = {
   'partly-cloudy-night': require('../assets/meteocons/fill-light/partly-cloudy-night.json'),
   cloudy: require('../assets/meteocons/fill-light/cloudy.json'),
   overcast: require('../assets/meteocons/fill-light/overcast.json'),
+  drizzle: require('../assets/meteocons/fill-light/drizzle.json'),
   rain: require('../assets/meteocons/fill-light/rain.json'),
   thunderstorms: require('../assets/meteocons/fill-light/thunderstorms.json'),
+  hail: require('../assets/meteocons/fill-light/hail.json'),
+  sleet: require('../assets/meteocons/fill-light/sleet.json'),
   snow: require('../assets/meteocons/fill-light/snow.json'),
   fog: require('../assets/meteocons/fill-light/fog.json'),
+  haze: require('../assets/meteocons/fill-light/haze.json'),
+  smoke: require('../assets/meteocons/fill-light/smoke.json'),
 };
 
 export const CONDITION_LABELS: Record<WeatherCondition, string> = {
@@ -40,30 +50,37 @@ export const CONDITION_LABELS: Record<WeatherCondition, string> = {
   'partly-cloudy-night': 'Partly cloudy',
   cloudy: 'Cloudy',
   overcast: 'Overcast',
+  drizzle: 'Drizzle',
   rain: 'Rain',
   thunderstorms: 'Thunderstorms',
+  hail: 'Hail',
+  sleet: 'Sleet',
   snow: 'Snow',
   fog: 'Fog',
+  haze: 'Haze',
+  smoke: 'Smoke',
 };
 
 interface Props {
   condition: WeatherCondition;
   size: number;
   onSky?: boolean; // drawn on a SkyCard rather than the theme's surface
+  animated?: boolean; // moves (slowly) off a sky card too, e.g. the login screen's icon
 }
 
-// The sun's rays spin through a full turn every 6 seconds, which is a lot of
-// motion with several suns on screen. In lists the sun holds still; on the
-// sky card it turns at a third of the speed.
+// Only the icons on the sky cards move. Everywhere else (forecast rows,
+// location cards) they hold still, so a screen full of icons isn't busy.
+// The sun's rays spin through a full turn every 6 seconds, so on the sky
+// card it turns at a third of the speed.
 const HAS_SUN = new Set<WeatherCondition>(['clear-day', 'partly-cloudy-day']);
 // Set as speed, not duration: lottie-react-native rounds the speed it works
 // out from a duration to a whole number, so 6s → 18s became speed 0.
 const SLOW_SUN_SPEED = 1 / 3;
 
-export function WeatherIcon({ condition, size, onSky }: Props) {
+export function WeatherIcon({ condition, size, onSky, animated }: Props) {
   const { scheme } = useTheme();
   const source = scheme === 'light' && !onSky ? LIGHT_THEME[condition] : STOCK[condition];
-  const still = HAS_SUN.has(condition) && !onSky;
+  const still = !onSky && !animated;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={CONDITION_LABELS[condition]}>
       <LottieView
@@ -73,7 +90,7 @@ export function WeatherIcon({ condition, size, onSky }: Props) {
         autoPlay={!still}
         loop={!still}
         progress={still ? 0 : undefined}
-        speed={HAS_SUN.has(condition) && onSky ? SLOW_SUN_SPEED : 1}
+        speed={HAS_SUN.has(condition) && !still ? SLOW_SUN_SPEED : 1}
         style={{ width: size, height: size }}
       />
     </View>

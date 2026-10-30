@@ -3,13 +3,23 @@ import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
+import { AlertDetailCard } from '../components/AlertDetailCard';
+import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
+import { Star } from '../components/Star';
+import { DailyForecastList } from '../components/DailyForecastList';
+import { HourlyGraph } from '../components/HourlyGraph';
+import { PastAlertsList } from '../components/PastAlertsList';
+import { WeatherDetailsCard } from '../components/WeatherDetailsCard';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useLocations } from '../locations/LocationsContext';
+import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { AlertHistoryEntry, LocationWeather } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
@@ -21,9 +31,6 @@ import type { AlertHistoryEntry, LocationWeather } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
 
-const formatTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 // fetchedAt is the station's observation time, not when the app fetched it.
 const formatObservedAgo = (iso: string) => {
     const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -34,10 +41,10 @@ const formatObservedAgo = (iso: string) => {
 };
 
 export function DetailScreen({ navigation, route }: Props) {
-    const { colors } = useTheme();
-    const styles = useThemedStyles(makeStyles);
-    const { location, alert } = route.params;
+    const { location, alert, isCurrentLocation } = route.params;
     const { remove: removeLocation } = useLocations();
+    const { isFavorite, toggleFavorite } = useDashboardSettings();
+    const favorite = isFavorite(location.id);
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
     const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);
     const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'failed'>(
@@ -92,19 +99,43 @@ export function DetailScreen({ navigation, route }: Props) {
     ].filter(Boolean).join(' · ');
     const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
 
+    // The screen takes its tint from this location's sky (neutral until the
+    // weather loads), and so does everything on it.
+    // The current location can come back without a state; don't leave a
+    // trailing comma.
+    const placeName = location.state ? `${location.city}, ${location.state}` : location.city;
+    const tint = tintForCondition(snapshot?.condition);
+    useClaimScreenTint(tint);
+    const { colors } = useTheme(tint);
+    const styles = useThemedStyles(makeStyles, tint);
+
     return (
+        <SkyTintProvider tint={tint}>
+        <View style={styles.screen}>
+        <SkyBackdrop />
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
                     <Chevron direction="left" color={colors.text} />
                 </Pressable>
+                {!isCurrentLocation && (
+                    <Pressable
+                        onPress={() => toggleFavorite(location.id)}
+                        style={({ pressed }) => [styles.backButton, pressed && styles.deleteButtonPressed]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: favorite }}
+                        accessibilityLabel={favorite ? `Remove ${location.city} from favorites` : `Add ${location.city} to favorites`}
+                    >
+                        <Star filled={favorite} color={favorite ? colors.accent : colors.text} size={20} />
+                    </Pressable>
+                )}
             </View>
 
             {snapshot ? (
                 <SkyCard condition={snapshot.condition}>
                     <View style={styles.skyContent}>
                         <View style={styles.skyHeader}>
-                            <Text style={styles.skyCity}>{location.city}, {location.state}</Text>
+                            <Text style={styles.skyCity}>{placeName}</Text>
                             <Text style={styles.skyCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>
                         </View>
                         <View style={styles.skyRow}>
@@ -119,7 +150,7 @@ export function DetailScreen({ navigation, route }: Props) {
                 </SkyCard>
             ) : (
                 <>
-                    <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
+                    <Text style={styles.cityTitle}>{placeName}</Text>
                     <View style={styles.heroCard}>
                         <View style={styles.heroTopRow}>
                             <Text style={styles.tempText}>--</Text>
@@ -129,169 +160,87 @@ export function DetailScreen({ navigation, route }: Props) {
                 </>
             )}
 
-            {alert && (
-                <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
-                    <View style={styles.alertEyebrowRow}>
-                        <View style={[styles.dot, { backgroundColor: colors.severity[alert.severity] }]} />
-                        <Text style={styles.eyebrow}>ACTIVE ALERT · {alert.severity.toUpperCase()}</Text>
-                    </View>
-                    <Text style={styles.alertHeadline}>{alert.headline}</Text>
-                    {alert.sections.map((section, i) => (
-                        <View key={i} style={styles.alertSection}>
-                            {section.label && <Text style={styles.sectionLabel}>{section.label}</Text>}
-                            {section.text && <Text style={styles.alertDescription}>{section.text}</Text>}
-                            {section.items?.map((item, j) => (
-                                <View key={j} style={styles.alertItemRow}>
-                                    <Text style={styles.alertDescription}>•</Text>
-                                    <Text style={[styles.alertDescription, styles.alertItemText]}>{item}</Text>
-                                </View>
-                            ))}
-                        </View>
-                    ))}
-                    {alert.instruction && (
-                        <View style={[styles.alertSection, styles.instructionBox]}>
-                            <Text style={styles.sectionLabel}>WHAT TO DO</Text>
-                            {/* Separate Texts, not one with "\n\n" — a blank line
-                                leaves too big a gap between paragraphs. */}
-                            {alert.instruction.split('\n\n').map((paragraph, i) => (
-                                <Text key={i} style={[styles.alertDescription, i > 0 && styles.instructionParagraph]}>
-                                    {paragraph}
-                                </Text>
-                            ))}
-                        </View>
-                    )}
-                    <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
-                </View>
-            )}
+            {/* The alert comes first: it's what this app is for. */}
+            {alert && <AlertDetailCard alert={alert} />}
 
-            {weather && weather.stats.length > 0 && (
-                <View style={styles.statsGrid}>
-                    {weather.stats.map(stat => (
-                        <View key={stat.label} style={styles.statChip}>
-                            <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
-                            <Text style={styles.statValue}>{stat.value}</Text>
-                        </View>
-                    ))}
-                </View>
+            {/* High on the screen but folded, so it doesn't push the rest down. */}
+            <ForecastersTakeCard />
+
+            {snapshot && weather && weather.stats.length > 0 && (
+                <WeatherDetailsCard snapshot={snapshot} stats={weather.stats} />
             )}
 
             <View style={styles.forecastSection}>
                 <View style={styles.forecastHeaderRow}>
-                    <Text style={styles.sectionLabel}>FORECAST</Text>
-                    <View style={styles.tabToggle}>
-                        <Pressable
-                            onPress={() => setForecastView('hourly')}
-                            style={[styles.tabButton, forecastView === 'hourly' && styles.tabButtonActive]}
-                        >
-                            <Text style={[styles.tabButtonText, forecastView === 'hourly' && styles.tabButtonTextActive]}>Hourly</Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={() => setForecastView('daily')}
-                            style={[styles.tabButton, forecastView === 'daily' && styles.tabButtonActive]}
-                        >
-                            <Text style={[styles.tabButtonText, forecastView === 'daily' && styles.tabButtonTextActive]}>7-Day</Text>
-                        </Pressable>
+                    <Text style={styles.sectionLabel}>Forecast</Text>
+                    {/* Hourly or the week, one at a time, so the screen stays a
+                        steady length. */}
+                    <View style={styles.tabToggle} accessibilityRole="tablist">
+                        {([['hourly', 'Hourly'], ['daily', '7-Day']] as const).map(([view, label]) => (
+                            <Pressable
+                                key={view}
+                                onPress={() => setForecastView(view)}
+                                style={[styles.tabButton, forecastView === view && styles.tabButtonActive]}
+                                hitSlop={{ top: 4, bottom: 4 }}
+                                accessibilityRole="tab"
+                                accessibilityState={{ selected: forecastView === view }}
+                            >
+                                <Text style={[styles.tabButtonText, forecastView === view && styles.tabButtonTextActive]}>{label}</Text>
+                            </Pressable>
+                        ))}
                     </View>
                 </View>
 
                 {!weather ? (
                     <Text style={styles.mutedSmall}>{weatherMessage}</Text>
                 ) : forecastView === 'hourly' ? (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        {weather.hourly.map((hour, i) => (
-                            <View key={i} style={styles.hourCard}>
-                                <Text style={styles.hourLabel}>{hour.label}</Text>
-                                <WeatherIcon condition={hour.condition} size={36} />
-                                <Text style={styles.hourTemp}>{hour.temperatureF}°</Text>
-                                <Text style={styles.mutedSmall}>{hour.precipitationChance}%</Text>
-                            </View>
-                        ))}
-                    </ScrollView>
+                    <HourlyGraph hours={weather.hourly} />
                 ) : (
-                    <View>
-                        {weather.daily.map((day, i) => (
-                            <View key={i} style={styles.dayRow}>
-                                <Text style={styles.dayLabel}>{day.label}</Text>
-                                <WeatherIcon condition={day.condition} size={32} />
-                                <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
-                                <Text style={styles.dayTemps}>
-                                    {day.highF !== undefined && <Text style={styles.dayHi}>{day.highF}°</Text>}
-                                    {day.lowF !== undefined && (
-                                        <Text style={styles.mutedSmall}>{day.highF !== undefined ? ' ' : ''}{day.lowF}°</Text>
-                                    )}
-                                </Text>
-                            </View>
-                        ))}
-                    </View>
+                    <DailyForecastList days={weather.daily} alert={alert} />
                 )}
             </View>
 
-            <View style={styles.aiSummaryCard}>
-                <Text style={styles.aiEyebrow}>AI SUMMARY — NOT YET IMPLEMENTED</Text>
-                <Text style={styles.aiPlaceholderText}>
-                    A short, plain-language summary of current conditions and alerts will appear here once the AI summary feature is built.
-                </Text>
-            </View>
-
             <View style={styles.historySection}>
-                <Text style={styles.sectionLabel}>ALERT HISTORY · PAST 7 DAYS</Text>
+                <View style={styles.historyHeader}>
+                    <Text style={styles.sectionLabel} accessibilityRole="header">Past alerts</Text>
+                    <Text style={styles.mutedSmall}>Last 7 days</Text>
+                </View>
                 {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
-                {history.map(item => (
-                    <View key={item.id} style={styles.historyRow}>
-                        <View style={[styles.dot, { backgroundColor: colors.severity[item.severity] }]} />
-                        <View style={styles.historyTextGroup}>
-                            <Text style={styles.historyHeadline}>{item.headline}</Text>
-                            <Text style={styles.mutedSmall}>{item.dateRangeLabel}</Text>
-                        </View>
-                        <Text style={styles.expiredTag}>{item.cancelled ? 'Cancelled' : 'Expired'}</Text>
-                    </View>
-                ))}
+                {history.length > 0 && <PastAlertsList history={history} />}
             </View>
 
-            <Pressable
-                onPress={() =>
-                    confirmDeleteLocation(location, () => {
-                        removeLocation(location.id);
-                        navigation.popTo('Dashboard');
-                    })
-                }
-                style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${location.city}, ${location.state}`}
-            >
-                <Text style={styles.deleteButtonText}>Remove location</Text>
-            </Pressable>
+            {!isCurrentLocation && (
+                <Pressable
+                    onPress={() =>
+                        confirmDeleteLocation(location, () => {
+                            removeLocation(location.id);
+                            navigation.popTo('Dashboard');
+                        })
+                    }
+                    style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${location.city}, ${location.state}`}
+                >
+                    <Text style={styles.deleteButtonText}>Remove location</Text>
+                </Pressable>
+            )}
         </ScrollView>
+        </View>
+        </SkyTintProvider>
     );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    screen: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1 },
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
-    headerRow: { flexDirection: 'row' },
+    headerRow: { flexDirection: 'row', justifyContent: 'space-between' },
     backButton: {
         width: 36, height: 36, borderRadius: radius.pill,
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         alignItems: 'center', justifyContent: 'center',
     },
     cityTitle: { ...typography.h1, color: colors.text },
-    mutedCaption: { ...typography.caption, color: colors.textMuted },
-    alertCard: {
-        backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border,
-        borderTopWidth: 3, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
-    },
-    alertEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    eyebrow: { ...typography.caption, fontFamily: fonts.bold, letterSpacing: 1, color: colors.textMuted },
-    alertHeadline: { ...typography.h2, color: colors.text },
-    alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
-    alertSection: { gap: 4 },
-    alertItemRow: { flexDirection: 'row', gap: spacing.sm, paddingLeft: spacing.xs },
-    alertItemText: { flex: 1 },
-    instructionBox: {
-        backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
-    },
-    instructionParagraph: { marginTop: spacing.xs },
-    dot: { width: 8, height: 8, borderRadius: radius.pill },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md, padding: spacing.lg, gap: spacing.md,
@@ -311,57 +260,24 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
     // Two columns flush with both edges; the 3% left between them is about
     // the same as the row gap.
-    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
-    statChip: {
-        width: '48.5%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
-        padding: spacing.sm, gap: 2,
-    },
-    statLabel: { ...typography.micro, color: colors.textMuted },
-    statValue: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     forecastSection: { gap: spacing.sm },
     forecastHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    sectionLabel: { ...typography.label, color: colors.textMuted },
+    sectionLabel: { ...typography.heading, color: colors.accentLarge },
     tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
-    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: radius.pill },
+    tabButton: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
     tabButtonActive: { backgroundColor: colors.surface },
-    tabButtonText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.textMuted },
+    tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
     tabButtonTextActive: { color: colors.text },
-    hourCard: {
-        width: 68, alignItems: 'center', gap: 6, backgroundColor: colors.surface,
-        borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
-        padding: spacing.sm, marginRight: spacing.sm,
-    },
-    hourLabel: { ...typography.micro, letterSpacing: 0, color: colors.textMuted },
-    hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
     mutedSmall: { ...typography.caption, color: colors.textMuted },
-    dayRow: {
-        flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-        paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
-    },
-    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 52 },
-    dayTemps: { ...typography.body, marginLeft: 'auto' },
-    dayHi: { fontFamily: fonts.bold, color: colors.text },
-    aiSummaryCard: {
-        backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent,
-        borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
-    },
-    aiEyebrow: { ...typography.label, letterSpacing: 1, color: colors.accent },
-    aiPlaceholderText: { ...typography.body, fontFamily: fonts.italic, color: colors.textMuted, lineHeight: 20 },
-    historySection: { gap: spacing.xs },
-    historyRow: {
-        flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-        paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
-    },
-    historyTextGroup: { flex: 1, gap: 2 },
-    historyHeadline: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+    // Wide enough for "Tonight", the longest label.
+    // Same size for both, so neither reads as the "main" number; the arrows
+    // say which is which.
+    historySection: { gap: spacing.sm },
+    historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
     deleteButton: {
         borderWidth: 1, borderColor: colors.severity.extreme, borderRadius: radius.md,
         paddingVertical: spacing.sm + 4, alignItems: 'center',
     },
     deleteButtonPressed: { opacity: 0.7 },
     deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
-    expiredTag: {
-        ...typography.micro, fontFamily: fonts.semiBold, letterSpacing: 0, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
-        borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8,
-    },
 });

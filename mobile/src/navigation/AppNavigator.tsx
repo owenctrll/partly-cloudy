@@ -7,14 +7,17 @@ import { SettingsScreen } from '../screens/SettingsScreen';
 import { AddLocationScreen } from '../screens/AddLocationScreen';
 import { useTheme } from '../theme/ThemeContext';
 import { LocationWeather, SavedLocation, WeatherAlert } from '../types';
+import type { ScreenTint } from '../constants/theme';
 
 export type RootStackParamList = {
     Dashboard: undefined;
     // alert/weather: the location's top live alert and weather, passed from
     // the dashboard so the detail screen doesn't refetch them.
-    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather };
-    Settings: undefined;
-    AddLocation: undefined;
+    // isCurrentLocation: the phone's location, which isn't saved, so it can't be removed.
+    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather; isCurrentLocation?: boolean };
+    // tint: the dashboard's sky tint, so these screens keep the same colors.
+    Settings: { tint?: ScreenTint } | undefined;
+    AddLocation: { tint?: ScreenTint } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
