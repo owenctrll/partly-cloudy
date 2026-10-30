@@ -15,6 +15,7 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -72,18 +73,25 @@ public class LocationIQService {
                     "Location search must be 200 characters or fewer.");
         }
 
+        // Uses LocationIQ's autocomplete, which is built for search-as-you-
+        // type and only returns places. The regular /v1/search reads a query
+        // like "Kansas City" or "Oklahoma City" as the state and returns
+        // only the state, which isn't a city and gets skipped below, so those
+        // cities couldn't be found without adding ", MO".
+        //
         // Passed to RestTemplate as a URI, not a String: a String is treated
         // as a template and encoded again ("New York" -> New%2520York).
         URI url = UriComponentsBuilder
-                .fromUriString("https://us1.locationiq.com/v1/search")
+                .fromUriString("https://us1.locationiq.com/v1/autocomplete")
                 .queryParam("key", apiKey)
                 .queryParam("q", query.trim())
-                .queryParam("format", "json")
                 .queryParam("limit", 5)
                 .queryParam("countrycodes", "us")
-                // Include the address breakdown, and always fill
-                // address.city (from town/village/etc. when there's no city).
-                .queryParam("addressdetails", 1)
+                // Cities, towns and villages only: no states, counties,
+                // roads or buildings.
+                .queryParam("tag", "place:city,place:town,place:village")
+                // Always fill address.city (from town/village/etc. when
+                // there's no city).
                 .queryParam("normalizecity", 1)
                 .build()
                 .encode()
@@ -111,6 +119,7 @@ public class LocationIQService {
                 JsonNode lonNode = result.path("lon");
                 JsonNode nameNode = result.path("display_name");
                 JsonNode cityNode = result.path("address").path("city");
+                JsonNode placeNameNode = result.path("address").path("name");
                 JsonNode stateNode = result.path("address").path("state");
                 JsonNode placeIdNode = result.path("place_id");
 
@@ -123,7 +132,8 @@ public class LocationIQService {
                 // Skip results that can't be saved as a city, such as a
                 // whole state or county.
                 String stateCode = STATE_CODES.get(stateNode.asText(""));
-                if (cityNode.asText("").isBlank() || stateCode == null) {
+                String city = cityName(cityNode.asText(""), placeNameNode.asText(""));
+                if (city.isBlank() || stateCode == null) {
                     continue;
                 }
 
@@ -138,15 +148,30 @@ public class LocationIQService {
                 }
 
                 locations.add(new LocationIQResult(
-                        nameNode.asText(), cityNode.asText(), stateCode,
+                        nameNode.asText(), city, stateCode,
                         placeIdNode.asText(""), latitude, longitude));
             }
 
             return locations;
 
+        } catch (HttpClientErrorException.NotFound e) {
+            // LocationIQ answers "nothing matched" with a 404. That's an
+            // empty result, not a failure.
+            return List.of();
+
         } catch (Exception e) {
             throw new RuntimeException(
                     "Failed to search for locations using LocationIQ.", e);
         }
+    }
+
+    // The place's own name when address.city is just a longer official
+    // version of it: "Honolulu", not OpenStreetMap's "Urban Honolulu".
+    // Otherwise address.city, so "Village of Stillwater" stays "Stillwater".
+    private static String cityName(String city, String placeName) {
+        if (!placeName.isBlank() && city.contains(placeName)) {
+            return placeName;
+        }
+        return city;
     }
 }
