@@ -127,6 +127,21 @@ export function useClaimScreenTint(tint: ScreenTint) {
 }
 
 /**
+ * The same for a screen outside the navigator (the login screen), which
+ * has no focus to follow: it claims the strip while it's on screen.
+ */
+export function useClaimTintWhileMounted(tint: ScreenTint) {
+  const ctx = useContext(ScreenTopContext);
+  if (!ctx) throw new Error('useClaimTintWhileMounted must be used inside <ThemeProvider>');
+  const { claim, release } = ctx;
+  useEffect(() => {
+    const owner = {};
+    claim(owner, tint);
+    return () => release(owner);
+  }, [claim, release, tint]);
+}
+
+/**
  * Builds a component's StyleSheet from the active palette, rebuilt only when
  * the theme changes. Define `makeStyles` at module scope so it's stable.
  */

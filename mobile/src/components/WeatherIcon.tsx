@@ -65,6 +65,7 @@ interface Props {
   condition: WeatherCondition;
   size: number;
   onSky?: boolean; // drawn on a SkyCard rather than the theme's surface
+  animated?: boolean; // moves (slowly) off a sky card too, e.g. the login screen's icon
 }
 
 // Only the icons on the sky cards move. Everywhere else (forecast rows,
@@ -76,10 +77,10 @@ const HAS_SUN = new Set<WeatherCondition>(['clear-day', 'partly-cloudy-day']);
 // out from a duration to a whole number, so 6s → 18s became speed 0.
 const SLOW_SUN_SPEED = 1 / 3;
 
-export function WeatherIcon({ condition, size, onSky }: Props) {
+export function WeatherIcon({ condition, size, onSky, animated }: Props) {
   const { scheme } = useTheme();
   const source = scheme === 'light' && !onSky ? LIGHT_THEME[condition] : STOCK[condition];
-  const still = !onSky;
+  const still = !onSky && !animated;
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={CONDITION_LABELS[condition]}>
       <LottieView
@@ -89,7 +90,7 @@ export function WeatherIcon({ condition, size, onSky }: Props) {
         autoPlay={!still}
         loop={!still}
         progress={still ? 0 : undefined}
-        speed={HAS_SUN.has(condition) && onSky ? SLOW_SUN_SPEED : 1}
+        speed={HAS_SUN.has(condition) && !still ? SLOW_SUN_SPEED : 1}
         style={{ width: size, height: size }}
       />
     </View>

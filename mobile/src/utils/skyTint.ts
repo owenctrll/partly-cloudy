@@ -41,3 +41,11 @@ export function dashboardTint(
   if (current === 'loading') return 'cloudy';
   return tintForCondition(current ?? listed.find(condition => condition !== undefined));
 }
+
+/**
+ * The sky by the clock, for screens with no weather to go by yet (the
+ * login screen, before any location is known): day from 7 AM to 7 PM.
+ */
+export function tintForHour(hour: number): ScreenTint {
+  return hour >= 7 && hour < 19 ? 'day' : 'night';
+}

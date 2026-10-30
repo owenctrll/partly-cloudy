@@ -11,7 +11,11 @@ import {
   View,
 } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyTintProvider, useClaimTintWhileMounted, useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { WeatherIcon } from '../components/WeatherIcon';
+import { AlertLevelIcon } from '../components/AlertBadge';
+import { tintForHour } from '../utils/skyTint';
 import { createBackendUser, signIn, signUp } from '../services/auth';
 
 // SPRINT 2: replaces the temporary Firebase login screen. Auth calls are
@@ -19,6 +23,10 @@ import { createBackendUser, signIn, signUp } from '../services/auth';
 // Firebase account first, then the Firestore user via the backend. On success
 // App.tsx's onAuthStateChanged swaps this screen out for the dashboard, so
 // there's no success message here, only errors.
+//
+// There's no location to take a sky from before signing in, so the screen
+// follows the clock instead: the day colors and a sun by day, navy and a
+// moon at night.
 
 type Mode = 'signIn' | 'signUp';
 
@@ -43,9 +51,19 @@ function friendlyError(error: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+type Field = 'displayName' | 'email' | 'password';
+
 export function LoginScreen() {
-  const { colors } = useTheme();
-  const styles = useThemedStyles(makeStyles);
+  // Read once, so the screen doesn't change color under someone mid-typing.
+  const [tint] = useState(() => tintForHour(new Date().getHours()));
+  useClaimTintWhileMounted(tint);
+  const { colors } = useTheme(tint);
+  const styles = useThemedStyles(makeStyles, tint);
+  const [focused, setFocused] = useState<Field | null>(null);
+  const focusProps = (field: Field) => ({
+    onFocus: () => setFocused(field),
+    onBlur: () => setFocused(current => (current === field ? null : current)),
+  });
 
   const [mode, setMode] = useState<Mode>('signIn');
   const [displayName, setDisplayName] = useState('');
@@ -85,6 +103,9 @@ export function LoginScreen() {
   };
 
   return (
+    <SkyTintProvider tint={tint}>
+    <View style={styles.screen}>
+    <SkyBackdrop />
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -94,7 +115,10 @@ export function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
-          <Text style={styles.appName}>Partly Cloudy</Text>
+          <View accessible={false} importantForAccessibility="no-hide-descendants">
+            <WeatherIcon condition={tint === 'day' ? 'partly-cloudy-day' : 'partly-cloudy-night'} size={88} animated />
+          </View>
+          <Text style={styles.appName} accessibilityRole="header">Partly Cloudy</Text>
           <Text style={styles.tagline}>Severe weather alerts for the places you care about.</Text>
         </View>
 
@@ -124,7 +148,9 @@ export function LoginScreen() {
               <View style={styles.field}>
                 <Text style={styles.label}>Display name</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, focused === 'displayName' && styles.inputFocused]}
+                  {...focusProps('displayName')}
+                  accessibilityLabel="Display name"
                   value={displayName}
                   onChangeText={setDisplayName}
                   placeholder="How you'll appear in the app"
@@ -139,7 +165,9 @@ export function LoginScreen() {
             <View style={styles.field}>
               <Text style={styles.label}>Email</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, focused === 'email' && styles.inputFocused]}
+                {...focusProps('email')}
+                accessibilityLabel="Email"
                 value={email}
                 onChangeText={setEmail}
                 placeholder="you@example.com"
@@ -154,7 +182,9 @@ export function LoginScreen() {
             <View style={styles.field}>
               <Text style={styles.label}>Password</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, focused === 'password' && styles.inputFocused]}
+                {...focusProps('password')}
+                accessibilityLabel="Password"
                 value={password}
                 onChangeText={setPassword}
                 placeholder={isSignUp ? 'At least 6 characters' : 'Your password'}
@@ -170,7 +200,7 @@ export function LoginScreen() {
 
           {!!error && (
             <View style={styles.errorBox} accessibilityLiveRegion="polite">
-              <View style={[styles.dot, { backgroundColor: colors.severity.extreme }]} />
+              <AlertLevelIcon level="aware" color={colors.severity.extreme} size={18} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           )}
@@ -180,6 +210,7 @@ export function LoginScreen() {
             disabled={submitting}
             style={({ pressed }) => [styles.primaryButton, (pressed || submitting) && styles.pressed]}
             accessibilityRole="button"
+            accessibilityState={{ busy: submitting, disabled: submitting }}
           >
             {submitting ? (
               <ActivityIndicator color={colors.onAccent} />
@@ -197,14 +228,19 @@ export function LoginScreen() {
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
+    </View>
+    </SkyTintProvider>
   );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  flex: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.background },
+  // Clear, so the backdrop behind it shows.
+  flex: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.md, gap: spacing.lg },
   brand: { alignItems: 'center', gap: spacing.xs },
-  appName: { ...typography.brand, color: colors.text },
+  // The wide face the big temperatures use, so the name matches them.
+  appName: { ...typography.brand, fontFamily: fonts.temperature, fontSize: 30, letterSpacing: -0.5, color: colors.text },
   tagline: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   card: {
     backgroundColor: colors.surface,
@@ -215,7 +251,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.md,
   },
   tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
-  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill },
+  tabButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.pill },
   tabButtonActive: { backgroundColor: colors.surface },
   tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   tabButtonTextActive: { color: colors.text },
@@ -226,25 +262,26 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     ...typography.body,
     color: colors.text,
     backgroundColor: colors.background,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.border,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
+    minHeight: 50,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
   },
+  inputFocused: { borderColor: colors.accent },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
+    borderRadius: radius.md,
+    padding: spacing.sm + 2,
   },
-  dot: { width: 8, height: 8, borderRadius: radius.pill },
-  errorText: { ...typography.caption, color: colors.text, flex: 1, lineHeight: 17 },
+  errorText: { ...typography.bodySmall, color: colors.text, flex: 1, lineHeight: 18 },
   primaryButton: {
     backgroundColor: colors.accent,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     paddingVertical: 14,
     alignItems: 'center',
     minHeight: 48,

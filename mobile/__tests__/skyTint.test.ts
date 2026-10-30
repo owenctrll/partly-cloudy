@@ -1,4 +1,4 @@
-import { dashboardTint, tintForCondition } from '../src/utils/skyTint';
+import { dashboardTint, tintForCondition, tintForHour } from '../src/utils/skyTint';
 
 describe('tintForCondition', () => {
   it('tints clear and partly cloudy skies by day and night', () => {
@@ -35,5 +35,19 @@ describe('dashboardTint', () => {
   it('stays neutral with nothing to go by', () => {
     expect(dashboardTint(undefined, [])).toBe('cloudy');
     expect(dashboardTint(undefined, [undefined])).toBe('cloudy');
+  });
+});
+
+describe('tintForHour', () => {
+  it('is day from 7 AM until 7 PM', () => {
+    expect(tintForHour(7)).toBe('day');
+    expect(tintForHour(12)).toBe('day');
+    expect(tintForHour(18)).toBe('day');
+  });
+
+  it('is night otherwise', () => {
+    expect(tintForHour(19)).toBe('night');
+    expect(tintForHour(0)).toBe('night');
+    expect(tintForHour(6)).toBe('night');
   });
 });
