@@ -101,6 +101,9 @@ export function DetailScreen({ navigation, route }: Props) {
 
     // The screen takes its tint from this location's sky (neutral until the
     // weather loads), and so does everything on it.
+    // The current location can come back without a state; don't leave a
+    // trailing comma.
+    const placeName = location.state ? `${location.city}, ${location.state}` : location.city;
     const tint = tintForCondition(snapshot?.condition);
     useClaimScreenTint(tint);
     const { colors } = useTheme(tint);
@@ -132,7 +135,7 @@ export function DetailScreen({ navigation, route }: Props) {
                 <SkyCard condition={snapshot.condition}>
                     <View style={styles.skyContent}>
                         <View style={styles.skyHeader}>
-                            <Text style={styles.skyCity}>{location.city}, {location.state}</Text>
+                            <Text style={styles.skyCity}>{placeName}</Text>
                             <Text style={styles.skyCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>
                         </View>
                         <View style={styles.skyRow}>
@@ -147,7 +150,7 @@ export function DetailScreen({ navigation, route }: Props) {
                 </SkyCard>
             ) : (
                 <>
-                    <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
+                    <Text style={styles.cityTitle}>{placeName}</Text>
                     <View style={styles.heroCard}>
                         <View style={styles.heroTopRow}>
                             <Text style={styles.tempText}>--</Text>

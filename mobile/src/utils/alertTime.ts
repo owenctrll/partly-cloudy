@@ -30,7 +30,15 @@ export function alertEnds(alert: { ends?: string; expires: string }): string {
 
 /** When an alert ends: "until 7:45 PM", "until tomorrow 6:00 AM". */
 export function formatUntil(iso: string, now: Date = new Date()): string {
-  return `until ${describeWhen(iso, now)}`;
+  return hasTime(iso) ? `until ${describeWhen(iso, now)}` : 'no end time given';
+}
+
+/**
+ * Whether the backend gave a usable time. It sends '' when the NWS leaves
+ * a time out, which would otherwise show as "Invalid Date".
+ */
+export function hasTime(iso: string | undefined): iso is string {
+  return !!iso && !Number.isNaN(new Date(iso).getTime());
 }
 
 /**
@@ -40,6 +48,7 @@ export function formatUntil(iso: string, now: Date = new Date()): string {
 export function timeLeft(effective: string, expires: string, now: Date = new Date()): { text: string; fraction: number } {
   const start = new Date(effective).getTime();
   const end = new Date(expires).getTime();
+  if (Number.isNaN(end)) return { text: 'No end time given', fraction: 0 };
   const left = end - now.getTime();
   const fraction = end > start ? Math.min(1, Math.max(0, (now.getTime() - start) / (end - start))) : 1;
   if (left <= 60 * 1000) return { text: 'Ending now', fraction };

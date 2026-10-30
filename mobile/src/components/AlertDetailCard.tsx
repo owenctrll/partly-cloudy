@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
-import { alertEnds, describeWhen, timeLeft } from '../utils/alertTime';
+import { alertEnds, describeWhen, hasTime, timeLeft } from '../utils/alertTime';
 import { sentenceCaseLabel } from '../utils/alertText';
 import type { AlertSection, WeatherAlert } from '../types';
 import { AlertBadge } from './AlertBadge';
@@ -36,6 +36,9 @@ export function AlertDetailCard({ alert }: { alert: WeatherAlert }) {
       <AlertBadge alert={alert} />
       <Text style={styles.headline} accessibilityRole="header">{alert.headline}</Text>
 
+      {/* Without an end time there's nothing to count down, so the
+          bar and times are left out rather than showing "Invalid Date". */}
+      {hasTime(ends) && hasTime(alert.effective) && (
       <View
         style={styles.timeBlock}
         accessible
@@ -52,6 +55,7 @@ export function AlertDetailCard({ alert }: { alert: WeatherAlert }) {
           <Text style={styles.muted}>Ends {describeWhen(ends)}</Text>
         </View>
       </View>
+      )}
 
       {full ? (
         alert.sections.map((section, i) => <Section key={i} section={section} styles={styles} />)

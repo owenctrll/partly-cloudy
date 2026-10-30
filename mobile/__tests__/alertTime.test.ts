@@ -1,4 +1,4 @@
-import { alertEnds, describeWhen, formatRange, formatUntil, timeLeft } from '../src/utils/alertTime';
+import { alertEnds, describeWhen, formatRange, formatUntil, hasTime, timeLeft } from '../src/utils/alertTime';
 
 // Local times, so the tests don't depend on the machine's time zone. \s
 // matches the narrow space some locales put before AM/PM.
@@ -80,5 +80,23 @@ describe('formatRange', () => {
 
   it('says when it ended when the start is unknown', () => {
     expect(formatRange(undefined, at(26, 19), now)).toMatch(/^Ended Mon 7:00\sPM$/);
+  });
+});
+
+describe('missing end times', () => {
+  // The backend sends '' when the NWS leaves a time out.
+  test('hasTime only accepts a real time', () => {
+    expect(hasTime('2026-10-30T19:45:00-05:00')).toBe(true);
+    expect(hasTime('')).toBe(false);
+    expect(hasTime(undefined)).toBe(false);
+    expect(hasTime('not a date')).toBe(false);
+  });
+
+  test('formatUntil says there is no end time instead of "Invalid Date"', () => {
+    expect(formatUntil('')).toBe('no end time given');
+  });
+
+  test('timeLeft says there is no end time instead of "NaN days left"', () => {
+    expect(timeLeft('2026-10-30T18:00:00-05:00', '')).toEqual({ text: 'No end time given', fraction: 0 });
   });
 });
