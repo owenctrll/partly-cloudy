@@ -130,7 +130,7 @@ export function DashboardScreen() {
     });
   };
 
-  const handleAddLocationPress = () => navigation.navigate('AddLocation');
+  const handleAddLocationPress = () => navigation.navigate('AddLocation', { tint });
 
   // Every place's alert for the panel. The current location is often one of
   // the saved places too; then it's listed once, as "your location".
