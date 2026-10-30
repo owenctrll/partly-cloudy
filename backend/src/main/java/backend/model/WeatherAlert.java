@@ -14,12 +14,18 @@ public class WeatherAlert {
     private String expires;
     private String id;
     private String senderName;
+    // When the hazard ends (NWS "ends"); can be null, then use expires.
+    private String ends;
+    // NWS messageType: "Alert", "Update", or "Cancel".
+    private String messageType;
+    // When NWS sent this message; for a Cancel, when it was cancelled.
+    private String sent;
 
     // Getters and setters
     public WeatherAlert() {
     }
 
-    public WeatherAlert(
+    /*public WeatherAlert(
             String event,
             String severity,
             String urgency,
@@ -45,7 +51,7 @@ public class WeatherAlert {
         this.expires = expires;
         this.id = id;
         this.senderName = senderName;
-    }
+    }*/
 
     public String getEvent() {
         return event;
@@ -141,5 +147,29 @@ public class WeatherAlert {
 
     public void setSenderName(String senderName) {
         this.senderName = senderName;
+    }
+
+    public String getEnds() {
+        return ends;
+    }
+
+    public void setEnds(String ends) {
+        this.ends = ends;
+    }
+
+    public String getMessageType() {
+        return messageType;
+    }
+
+    public void setMessageType(String messageType) {
+        this.messageType = messageType;
+    }
+
+    public String getSent() {
+        return sent;
+    }
+
+    public void setSent(String sent) {
+        this.sent = sent;
     }
 }

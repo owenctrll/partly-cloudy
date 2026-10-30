@@ -12,7 +12,9 @@ export const darkColors = {
     extreme: '#F0576F',
     severe: '#F5895A',
     moderate: '#E3B94F',
-    minor: '#6FBB8E',
+    // Cool gray, not green: green reads as "all clear". Cool so it doesn't
+    // blend into the warm textMuted.
+    minor: '#A3A9B0',
   },
 };
 
@@ -30,22 +32,46 @@ export const lightColors: ThemeColors = {
   text: '#2A241D',
   textMuted: '#6E6253',
   border: '#DCD1BF',
+  // Each at least 4.5:1 on surfaceAlt (alert pills), so pill text passes
+  // WCAG AA; higher on background and surface.
   severity: {
-    extreme: '#C8243F',
-    severe: '#B9531C',
-    moderate: '#8F7110',
-    minor: '#2E7F4F',
+    extreme: '#C2233D',
+    severe: '#A54A19',
+    moderate: '#7A610E',
+    minor: '#5E656D',
   },
 };
 
-// TODO(design): Archivo (headings) + Public Sans (body) per Sprint 1
-// redesign — deferred, needs font linking. Using system default for now.
 export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
-export const radius = { sm: 6, md: 12, lg: 20 };
+// pill: fully round ends — circles, dots, segmented toggles, tags.
+export const radius = { sm: 6, md: 12, lg: 20, pill: 999 };
 
+// Archivo (headings) + Public Sans (body), per the Sprint 1 redesign. The
+// files are in android/app/src/main/assets/fonts — static weights cut from
+// the Google Fonts variable fonts, with their OFL licenses. Android treats
+// each weight as its own family, so pick the weight with fontFamily and
+// never set fontWeight: on a custom font Android fake-bolds it again.
+export const fonts = {
+  heading: 'Archivo-Bold',
+  headingSemiBold: 'Archivo-SemiBold',
+  regular: 'PublicSans-Regular',
+  italic: 'PublicSans-Italic',
+  semiBold: 'PublicSans-SemiBold',
+  bold: 'PublicSans-Bold',
+};
+
+// Every Text style should start from one of these, so it gets a font
+// family — a Text without one falls back to Roboto. Override the weight
+// with fontFamily: fonts.semiBold / fonts.bold.
 export const typography = {
-  h1: { fontSize: 28, fontWeight: '700' as const },
-  h2: { fontSize: 20, fontWeight: '600' as const },
-  body: { fontSize: 15, fontWeight: '400' as const },
-  caption: { fontSize: 12, fontWeight: '400' as const },
+  display: { fontFamily: fonts.heading, fontSize: 52 }, // detail hero temperature
+  brand: { fontFamily: fonts.heading, fontSize: 34 }, // app name on the login screen
+  h1: { fontFamily: fonts.heading, fontSize: 28 },
+  h2: { fontFamily: fonts.headingSemiBold, fontSize: 20 },
+  body: { fontFamily: fonts.regular, fontSize: 15 },
+  bodySmall: { fontFamily: fonts.regular, fontSize: 13 },
+  caption: { fontFamily: fonts.regular, fontSize: 12 },
+  // Spaced caps section labels: "NOTIFICATIONS", "WHAT", "WIND".
+  label: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 1.5 },
+  micro: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1 },
 };

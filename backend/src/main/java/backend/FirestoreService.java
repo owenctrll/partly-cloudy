@@ -84,7 +84,9 @@ public class FirestoreService {
                 .get();
     }
 
+
     // Creates a new location for a specific user.
+    // Uses the placeId to prevent duplicate saved locations.
     public String createLocation(
             String uid,
             String placeId,
@@ -94,45 +96,62 @@ public class FirestoreService {
             double longitude
     ) throws Exception {
 
-        // Create a new document reference.
-        // Firestore automatically generates a unique Location_ID.
+        // Make sure a valid placeId was provided.
+        if (placeId == null || placeId.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Location placeId is required"
+            );
+        }
+
+        // Generate a consistent document ID from the placeId.
+        String locationId = java.util.Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(
+                        placeId.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                );
+
+        // Reference the location document.
         var locationReference = firestore
                 .collection("users")
                 .document(uid)
                 .collection("locations")
-                .document();
-
-        // Get the automatically generated Location_ID.
-        String locationId = locationReference.getId();
+                .document(locationId);
 
         // Create a map to hold the location data.
         Map<String, Object> locationData = new HashMap<>();
 
-        // Store the Google Place ID
-        locationData.put("placeId", placeId);
-        // Store the city name.
+        locationData.put("placeId", placeId.trim());
         locationData.put("cityName", cityName);
-
-        // Store the state name.
         locationData.put("stateName", stateName);
-
-        // Store the latitude.
         locationData.put("latitude", latitude);
-
-        // Store the longitude.
         locationData.put("longitude", longitude);
 
-        // Save the location document.
-        locationReference.set(locationData).get();
+        // Create the document only if it does not already exist.
+        // Firestore rejects this operation if the document exists.
+        try {
+                locationReference.create(locationData).get();
+        } catch (java.util.concurrent.ExecutionException e) {
+                Throwable cause = e.getCause();
 
-        // Return the generated Location_ID.
+                if (cause instanceof com.google.api.gax.rpc.AlreadyExistsException) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "This location has already been saved"
+                        );
+                }
+
+                 throw e;
+        }
+
         return locationId;
     }
 
-    // Retrieves all locations belonging to a specific user.
-public List<Map<String, Object>> getLocations(
+
+        // Retrieves all locations belonging to a specific user.
+        public List<Map<String, Object>> getLocations(
                 String uid
-) throws Exception {
+        ) throws Exception {
 
         // Get all documents inside the user's locations collection.
         ApiFuture<QuerySnapshot> future = firestore
@@ -161,12 +180,12 @@ public List<Map<String, Object>> getLocations(
                 locations.add(locationData);
         }
 
-// Return all of the user's locations.
-return locations;
+        // Return all of the user's locations.
+        return locations;
         }
 
         // retrieve a saved location given the locatinoId by a verified user.
-public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
+        public Map<String, Object> getLocation(String uid, String locationId) throws Exception {
         ApiFuture<DocumentSnapshot> future = firestore
                 .collection("users")
                 .document(uid)
@@ -206,29 +225,51 @@ public void deleteLocation(String uid, String locationId) throws Exception {
         locationReference.delete().get();
 }
 
-public void updateLocation(
-        String uid, String locationId, String placeId, String cityName, String stateName, double latitude, double longitude
-        ) throws Exception {
-        var locationReference = firestore
-                .collection("users").document(uid)
-                .collection("locations").document(locationId);
+        // Updates an existing saved location.
+        public void updateLocation(
+            String uid,
+            String locationId,
+            String placeId,
+            String cityName,
+            String stateName,
+            double latitude,
+            double longitude
+                ) throws Exception {
+
+                var locationReference = firestore
+                        .collection("users")
+                        .document(uid)
+                        .collection("locations")
+                        .document(locationId);
 
                 DocumentSnapshot document = locationReference.get().get();
 
-                if(!document.exists()) {
-                        throw new ResponseStatusException(
-                                HttpStatus.NOT_FOUND, "Location not found");
+                if (!document.exists()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Location not found"
+                     );
+                }
+
+                // Make sure the location's placeId is not changed.
+                String existingPlaceId = document.getString("placeId");
+
+                if (existingPlaceId != null &&
+                        !existingPlaceId.equals(placeId)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                     "A saved location's placeId cannot be changed"
+                    );
                 }
 
                 Map<String, Object> locationData = new HashMap<>();
-                locationData.put("placeId", placeId);
                 locationData.put("cityName", cityName);
                 locationData.put("stateName", stateName);
                 locationData.put("latitude", latitude);
                 locationData.put("longitude", longitude);
 
-                        locationReference.update(locationData).get();
-}
+                locationReference.update(locationData).get();
+        }
 
         // Updates the email and display name on an existing user document.
 public void updateUser(String uid, String email, String displayName) throws Exception {

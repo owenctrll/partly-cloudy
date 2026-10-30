@@ -27,6 +27,7 @@ import {DeveloperTestScreen} from './src/screens/DeveloperTestScreen';
 import {AppNavigator} from './src/navigation/AppNavigator';
 import {ThemeProvider, useTheme} from './src/theme/ThemeContext';
 import {NotificationSettingsProvider} from './src/settings/NotificationSettingsContext';
+import {LocationsProvider} from './src/locations/LocationsContext';
 
 // Set to true while testing Firebase/backend functionality.
 // Set to false to use the normal application navigation.
@@ -90,7 +91,11 @@ function AppContent() {
 
         {/* Show the normal application navigation when developer
             testing is disabled. */}
-        {user && !SHOW_DEVELOPER_TESTS && <AppNavigator />}
+        {user && !SHOW_DEVELOPER_TESTS && (
+          <LocationsProvider key={user.uid}>
+            <AppNavigator />
+          </LocationsProvider>
+        )}
       </SafeAreaView>
     </>
   );

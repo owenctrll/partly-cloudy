@@ -20,7 +20,7 @@ test('template sections, lead-in line and "- " details', () => {
       label: 'ADDITIONAL DETAILS',
       items: [
         'At 7:30 AM CDT Friday the stage was 12.5 feet.',
-        'Forecast...The river is expected to rise to a crest of 12.6 feet this evening.',
+        'Forecast: The river is expected to rise to a crest of 12.6 feet this evening.',
         'Flood stage is 11.0 feet.',
       ],
     },
@@ -35,8 +35,8 @@ test('product code dropped, split sentence rejoined, unstarred caps keys', () =>
   expect(parseAlertDescription(description)).toEqual([
     {
       text:
-        'The National Weather Service in Jacksonville has issued a Tornado Warning for... ' +
-        'Central Gilchrist County in northern Florida...',
+        'The National Weather Service in Jacksonville has issued a Tornado Warning for ' +
+        'Central Gilchrist County in northern Florida.',
     },
     { text: 'Until 500 PM EDT.' },
     { label: 'HAZARD', text: 'Tornado.' },
@@ -73,10 +73,99 @@ test('sections with no blank line, or all on one line', () => {
 });
 
 test('plain prose and county column tables', () => {
-  expect(parseAlertDescription('IN NORTHERN FLORIDA\n\nHAMILTON              SUWANNEE')).toEqual([
-    { text: 'IN NORTHERN FLORIDA' },
-    { text: 'HAMILTON, SUWANNEE' },
+  expect(parseAlertDescription('IN NORTHERN FLORIDA\n\nHAMILTON              SUWANNEE\n\nLEON')).toEqual([
+    { text: 'In Northern Florida' },
+    { text: 'Hamilton, Suwannee' },
+    { text: 'Leon' },
   ]);
+});
+
+test('"..." used as a colon, a list separator, or an ending', () => {
+  const description =
+    '* WHERE...South Central Ouray County in southwestern Colorado...\n' +
+    'North Central San Juan County in southwestern Colorado...\n\n' +
+    '* WHEN...Until noon MDT.\n\n' +
+    '* ADDITIONAL DETAILS...\n- Some locations that will experience flooding include...\n' +
+    'Telluride, Mountain Village and Ouray.\n' +
+    '- This includes the following streams and drainages...\nBear Creek and Red Creek.';
+  expect(parseAlertDescription(description)).toEqual([
+    {
+      label: 'WHERE',
+      items: [
+        'South Central Ouray County in southwestern Colorado',
+        'North Central San Juan County in southwestern Colorado',
+      ],
+    },
+    { label: 'WHEN', text: 'Until noon MDT.' },
+    {
+      label: 'ADDITIONAL DETAILS',
+      items: [
+        'Some locations that will experience flooding include: Telluride, Mountain Village and Ouray.',
+        'This includes the following streams and drainages: Bear Creek and Red Creek.',
+      ],
+    },
+  ]);
+});
+
+test('warning for several areas becomes a list', () => {
+  const description =
+    'The National Weather Service in Tallahassee has issued a\n\n' +
+    '* Tornado Warning for...\nNorthern Leon County in Florida...\nSouthern Grady County in Georgia...';
+  expect(parseAlertDescription(description)).toEqual([
+    {
+      text: 'The National Weather Service in Tallahassee has issued a Tornado Warning for:',
+      items: ['Northern Leon County in Florida', 'Southern Grady County in Georgia'],
+    },
+  ]);
+});
+
+test('all-caps lead-in recased, keeping place names from the rest of the alert', () => {
+  const description =
+    '...RED FLAG WARNING REMAINS IN EFFECT FROM NOON TODAY TO 8 PM MDT\n' +
+    'THIS EVENING FOR SLOPE AND BOWMAN COUNTIES...\n\n' +
+    '.A Red Flag Warning has been issued for Bowman and Slope counties.';
+  expect(parseAlertDescription(description)).toEqual([
+    { text: 'Red flag warning remains in effect from noon today to 8 PM MDT this evening for Slope and Bowman counties' },
+    { text: 'A Red Flag Warning has been issued for Bowman and Slope counties.' },
+  ]);
+});
+
+test('hurricane statement item groups and caps prefixes', () => {
+  const description =
+    '* WIND\n- LATEST LOCAL FORECAST: Equivalent Tropical Storm force wind\n' +
+    '- Peak Wind Forecast: 40-50 mph with gusts to 65 mph\n\n' +
+    '- THREAT TO LIFE AND PROPERTY THAT INCLUDES TYPICAL FORECAST\n' +
+    'UNCERTAINTY IN TRACK, SIZE AND INTENSITY: Potential for wind 39 to\n57 mph\n' +
+    '- PLAN: Plan for dangerous wind.';
+  expect(parseAlertDescription(description)).toEqual([
+    {
+      label: 'WIND',
+      items: [
+        'Latest local forecast: Equivalent Tropical Storm force wind',
+        'Peak Wind Forecast: 40-50 mph with gusts to 65 mph',
+        'Threat to life and property: Potential for wind 39 to 57 mph',
+        'Plan: Plan for dangerous wind.',
+      ],
+    },
+  ]);
+});
+
+test('links and housekeeping lines dropped', () => {
+  const description =
+    '* IMPACTS...Minor flooding.\n\n' +
+    '* ADDITIONAL DETAILS...\n- http://www.weather.gov/safety/flood\n\n' +
+    '- Additional information is available at weather.gov/flagstaff.';
+  expect(parseAlertDescription(description)).toEqual([{ label: 'IMPACTS', text: 'Minor flooding.' }]);
+});
+
+test('instruction housekeeping dropped and all-caps paragraphs recased', () => {
+  expect(
+    cleanInstruction(
+      'Turn around, don\'t drown.\n\nAdditional information is available at\nweather.gov/abq.\n\n' +
+      'The next statement will be issued this evening at 830 PM MDT.\n\n' +
+      'PERSONS IN THE WATCH AREA SHOULD REVIEW THEIR SAFETY PLANS.',
+    ),
+  ).toBe('Turn around, don\'t drown.\n\nPersons in the watch area should review their safety plans.');
 });
 
 test('instruction text is unwrapped into paragraphs', () => {

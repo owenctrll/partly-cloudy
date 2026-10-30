@@ -17,6 +17,7 @@ import {
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
 } from '@react-native-firebase/auth';
+import { API_BASE_URL } from '../constants/api';
 
 // Get the Firebase Authentication instance for the default Firebase app.
 const auth = getAuth();
@@ -116,7 +117,7 @@ export const createBackendUser = async (displayName: string) => {
 
   // Send the Firebase ID token to the Spring Boot backend.
   const response = await fetch(
-    'http://10.0.2.2:8080/api/users',
+    `${API_BASE_URL}/api/users`,
     {
       // POST tells the backend that we want to create a user document.
       method: 'POST',
@@ -148,6 +149,62 @@ export const createBackendUser = async (displayName: string) => {
 
   // Return the successful backend response.
   return responseData;
+};
+
+// Gets the signed-in user's profile from the backend Firestore database.
+// The name entered at sign-up is stored there as displayName.
+export const fetchBackendUser = async () => {
+
+  // Get the Firebase ID token for the currently signed-in user.
+  const token = await getIdToken();
+
+  // GET /api/users/me finds the user from the token, not the URL.
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+
+  // 404 means this account has no profile document yet.
+  if (!response.ok) {
+    throw new Error(`Could not load backend user (${response.status}).`);
+  }
+
+  return (await response.json()) as { displayName?: string; email?: string };
+};
+
+// Changes the signed-in user's display name in the backend Firestore database.
+export const updateBackendDisplayName = async (displayName: string) => {
+
+  // Get the Firebase ID token for the currently signed-in user.
+  const token = await getIdToken();
+
+  // PUT /api/users/me requires the email too, so resend the
+  // address Firebase has for this account.
+  const email = auth.currentUser?.email;
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        username: displayName,
+        email: email,
+      }),
+    },
+  );
+
+  // If the backend rejected the change, throw its message so the
+  // screen can display the problem.
+  if (!response.ok) {
+    const responseData = await response.json().catch(() => ({}));
+    throw new Error(responseData.message || `Could not update name (${response.status}).`);
+  }
 };
 
 // async --> process that takes time to complete, so we don't want to block the rest of the app while waiting for it to finish. Instead, we "await" the result and continue when it's ready

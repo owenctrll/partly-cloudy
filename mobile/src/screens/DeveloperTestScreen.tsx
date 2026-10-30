@@ -1,14 +1,15 @@
 import React, {useState} from 'react';
-import {View, Text, Button, TextInput} from 'react-native';
+import {View, Text, Button} from 'react-native';
 
 import {
   getIdToken,
   signOut,
 } from '../services/auth';
+import {API_BASE_URL} from '../constants/api';
 
 export const DeveloperTestScreen = () => {
   const [message, setMessage] = useState('');
-  const [testLocationId, setTestLocationId] = useState<string | null>(null);
+  const [, setTestLocationId] = useState<string | null>(null);
 
   const handleGetToken = async () => {
     try {
@@ -26,7 +27,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/auth-test',
+        `${API_BASE_URL}/api/auth-test`,
         {
           method: 'GET',
           headers: {
@@ -52,7 +53,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/user',
+        `${API_BASE_URL}/api/user`,
         {
           method: 'GET',
           headers: {
@@ -76,7 +77,7 @@ export const DeveloperTestScreen = () => {
       const token = await getIdToken();
 
       const response = await fetch(
-        'http://10.0.2.2:8080/api/locations',
+        `${API_BASE_URL}/api/locations`,
         {
           method: 'POST',
           headers: {
@@ -132,7 +133,7 @@ export const DeveloperTestScreen = () => {
 
     // Get the current user's saved locations from Firestore.
     const locationsResponse = await fetch(
-      'http://10.0.2.2:8080/api/locations',
+      `${API_BASE_URL}/api/locations`,
       {
         method: 'GET',
         headers: {
@@ -168,7 +169,7 @@ export const DeveloperTestScreen = () => {
 
     // Delete the matching location using its Firestore document ID.
     const deleteResponse = await fetch(
-      `http://10.0.2.2:8080/api/locations/${encodeURIComponent(testLocation.id)}`,
+      `${API_BASE_URL}/api/locations/${encodeURIComponent(testLocation.id)}`,
       {
         method: 'DELETE',
         headers: {
@@ -200,6 +201,77 @@ export const DeveloperTestScreen = () => {
       setMessage(`Could not sign out: ${String(error)}`);
     }
   };
+
+
+  const handleDuplicateLocationTest = async () => {
+    try {
+      const token = await getIdToken();
+
+      const testLocation = {
+        placeId: `duplicate-test-${Date.now()}`,
+        cityName: 'Duplicate Test City',
+        stateName: 'Oklahoma',
+        latitude: 36.1156,
+        longitude: -97.0584,
+      };
+
+      // Attempt to save the location for the first time.
+      const firstResponse = await fetch(
+        `${API_BASE_URL}/api/locations`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(testLocation),
+        },
+      );
+
+      const firstResponseText = await firstResponse.text();
+
+      if (!firstResponse.ok) {
+        setMessage(
+          `First save failed (${firstResponse.status}): ${firstResponseText}`,
+        );
+        return;
+      }
+
+      // Attempt to save the exact same location again.
+      const secondResponse = await fetch(
+        `${API_BASE_URL}/api/locations`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(testLocation),
+        },
+      );
+
+      const secondResponseText = await secondResponse.text();
+
+      if (secondResponse.status === 409) {
+        setMessage(
+          'DUPLICATE PREVENTION TEST PASSED!\n\n' +
+          'First save: Successful\n' +
+          'Second save: Rejected (409 Conflict)\n\n' +
+          'Firestore prevented the duplicate location.',
+        );
+      } else {
+        setMessage(
+          `DUPLICATE PREVENTION TEST FAILED.\n\n` +
+          `First save: ${firstResponse.status}\n` +
+          `Second save: ${secondResponse.status}\n` +
+          `Response: ${secondResponseText}`,
+        );
+      }
+    } catch (error) {
+      setMessage(`Duplicate location test failed: ${String(error)}`);
+    }
+  };
+
 
   return (
     <View style={{padding: 20}}>
@@ -233,6 +305,10 @@ export const DeveloperTestScreen = () => {
       <Button
         title="Sign Out"
         onPress={handleSignOut}
+      />
+      <Button
+        title="Test Duplicate Location Prevention"
+        onPress={handleDuplicateLocationTest}
       />
 
       <Text>{message}</Text>

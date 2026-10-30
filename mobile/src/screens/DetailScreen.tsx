@@ -1,56 +1,133 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { Chevron } from '../components/Chevron';
+import { SkyCard, skyText } from '../components/SkyCard';
+import { WeatherIcon } from '../components/WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { MOCK_SNAPSHOTS } from '../mocks/dashboardMockData';
-import {
-    MOCK_CONDITION_STATS,
-    MOCK_HOURLY_FORECAST,
-    MOCK_DAILY_FORECAST,
-    MOCK_ALERT_HISTORY,
-} from '../mocks/locationDetailMockData';
+import { fetchAlertHistory, fetchWeather } from '../services/weather';
+import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
+import { useLocations } from '../locations/LocationsContext';
+import type { AlertHistoryEntry, LocationWeather } from '../types';
 
-// SPRINT 2: reached from the dashboard via React Navigation. City, current
-// temp/forecast come from the tapped location (same mock data the dashboard
-// uses); the active alert is the live one the dashboard passes in. Stats, hourly/daily forecast and alert
-// history are still the Stillwater, OK mock scenario for every location until
-// live NWS data is wired. Icons deferred (no react-native-svg yet); weather
-// conditions shown as plain text labels for now.
-
-const CONDITION_LABELS: Record<string, string> = {
-    sun: 'Sun',
-    cloud: 'Cloud',
-    rain: 'Rain',
-    storm: 'Storm',
-};
+// Reached from the dashboard via React Navigation. The active alert and
+// weather (current conditions, hourly and 7-day forecasts) are the live ones
+// the dashboard passes in; if the dashboard didn't have weather yet, it's
+// fetched here. Alert history is the past ~7 days from NWS (all it keeps),
+// fetched here. Current conditions sit on a sky card that matches the
+// weather; the forecasts use the same animated icons.
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
 
 const formatTime = (iso: string) =>
     new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+// fetchedAt is the station's observation time, not when the app fetched it.
+const formatObservedAgo = (iso: string) => {
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (minutes < 1) return 'Observed just now';
+    if (minutes < 60) return `Observed ${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    return `Observed ${hours} hr${hours === 1 ? '' : 's'} ago`;
+};
+
 export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme();
     const styles = useThemedStyles(makeStyles);
     const { location, alert } = route.params;
+    const { remove: removeLocation } = useLocations();
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
+    const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);
+    const [weatherStatus, setWeatherStatus] = useState<'loading' | 'ready' | 'failed'>(
+        route.params.weather ? 'ready' : 'loading',
+    );
 
-    const snapshot = MOCK_SNAPSHOTS[location.id];
+    useEffect(() => {
+        if (route.params.weather) return;
+        let cancelled = false;
+        fetchWeather(location)
+            .then(result => {
+                if (cancelled) return;
+                setWeather(result);
+                setWeatherStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setWeatherStatus('failed');
+            });
+        return () => { cancelled = true; };
+    }, [location, route.params.weather]);
+
+    const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
+    const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+    useEffect(() => {
+        let cancelled = false;
+        fetchAlertHistory(location)
+            .then(result => {
+                if (cancelled) return;
+                setHistory(result);
+                setHistoryStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setHistoryStatus('failed');
+            });
+        return () => { cancelled = true; };
+    }, [location]);
+
+    let historyMessage = '';
+    if (historyStatus === 'loading') historyMessage = 'Loading alert history…';
+    else if (historyStatus === 'failed') historyMessage = 'Couldn’t load alert history.';
+    else if (history.length === 0) historyMessage = 'No alerts in the past 7 days.';
+
+    const snapshot = weather?.snapshot;
+    // Today's high and low; an evening "Tonight" card has only the low.
+    const today = weather?.daily[0];
+    const todayRange = [
+        today?.highF !== undefined ? `H ${today.highF}°` : '',
+        today?.lowF !== undefined ? `L ${today.lowF}°` : '',
+    ].filter(Boolean).join(' · ');
+    const weatherMessage = weatherStatus === 'loading' ? 'Loading weather…' : 'Weather unavailable';
 
     return (
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
                 <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
-                    <Text style={styles.backButtonText}>{'<'}</Text>
+                    <Chevron direction="left" color={colors.text} />
                 </Pressable>
             </View>
 
-            <View style={styles.titleBlock}>
-                <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
-                <Text style={styles.mutedCaption}>Updated 2 minutes ago</Text>
-            </View>
+            {snapshot ? (
+                <SkyCard condition={snapshot.condition}>
+                    <View style={styles.skyContent}>
+                        <View style={styles.skyHeader}>
+                            <Text style={styles.skyCity}>{location.city}, {location.state}</Text>
+                            <Text style={styles.skyCaption}>{formatObservedAgo(snapshot.fetchedAt)}</Text>
+                        </View>
+                        <View style={styles.skyRow}>
+                            <WeatherIcon condition={snapshot.condition} size={96} onSky />
+                            <View style={styles.skyTextGroup}>
+                                <Text style={styles.skyTemp}>{snapshot.temperatureF}°</Text>
+                                <Text style={styles.skyForecast}>{snapshot.shortForecast}</Text>
+                                {todayRange !== '' && <Text style={styles.skyCaption}>{todayRange}</Text>}
+                            </View>
+                        </View>
+                    </View>
+                </SkyCard>
+            ) : (
+                <>
+                    <Text style={styles.cityTitle}>{location.city}, {location.state}</Text>
+                    <View style={styles.heroCard}>
+                        <View style={styles.heroTopRow}>
+                            <Text style={styles.tempText}>--</Text>
+                            <Text style={styles.heroForecastText}>{weatherMessage}</Text>
+                        </View>
+                    </View>
+                </>
+            )}
 
             {alert && (
                 <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
@@ -74,27 +151,29 @@ export function DetailScreen({ navigation, route }: Props) {
                     {alert.instruction && (
                         <View style={[styles.alertSection, styles.instructionBox]}>
                             <Text style={styles.sectionLabel}>WHAT TO DO</Text>
-                            <Text style={styles.alertDescription}>{alert.instruction}</Text>
+                            {/* Separate Texts, not one with "\n\n" — a blank line
+                                leaves too big a gap between paragraphs. */}
+                            {alert.instruction.split('\n\n').map((paragraph, i) => (
+                                <Text key={i} style={[styles.alertDescription, i > 0 && styles.instructionParagraph]}>
+                                    {paragraph}
+                                </Text>
+                            ))}
                         </View>
                     )}
                     <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
                 </View>
             )}
 
-            <View style={styles.heroCard}>
-                <View style={styles.heroTopRow}>
-                    <Text style={styles.tempText}>{snapshot ? `${snapshot.temperatureF}°` : '--'}</Text>
-                    <Text style={styles.heroForecastText}>{snapshot?.shortForecast ?? 'No data'}</Text>
-                </View>
+            {weather && weather.stats.length > 0 && (
                 <View style={styles.statsGrid}>
-                    {MOCK_CONDITION_STATS.map(stat => (
+                    {weather.stats.map(stat => (
                         <View key={stat.label} style={styles.statChip}>
                             <Text style={styles.statLabel}>{stat.label.toUpperCase()}</Text>
                             <Text style={styles.statValue}>{stat.value}</Text>
                         </View>
                     ))}
                 </View>
-            </View>
+            )}
 
             <View style={styles.forecastSection}>
                 <View style={styles.forecastHeaderRow}>
@@ -115,12 +194,14 @@ export function DetailScreen({ navigation, route }: Props) {
                     </View>
                 </View>
 
-                {forecastView === 'hourly' ? (
+                {!weather ? (
+                    <Text style={styles.mutedSmall}>{weatherMessage}</Text>
+                ) : forecastView === 'hourly' ? (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        {MOCK_HOURLY_FORECAST.map(hour => (
-                            <View key={hour.label} style={styles.hourCard}>
+                        {weather.hourly.map((hour, i) => (
+                            <View key={i} style={styles.hourCard}>
                                 <Text style={styles.hourLabel}>{hour.label}</Text>
-                                <Text style={styles.conditionLabel}>{CONDITION_LABELS[hour.condition]}</Text>
+                                <WeatherIcon condition={hour.condition} size={36} />
                                 <Text style={styles.hourTemp}>{hour.temperatureF}°</Text>
                                 <Text style={styles.mutedSmall}>{hour.precipitationChance}%</Text>
                             </View>
@@ -128,14 +209,16 @@ export function DetailScreen({ navigation, route }: Props) {
                     </ScrollView>
                 ) : (
                     <View>
-                        {MOCK_DAILY_FORECAST.map(day => (
-                            <View key={day.label} style={styles.dayRow}>
+                        {weather.daily.map((day, i) => (
+                            <View key={i} style={styles.dayRow}>
                                 <Text style={styles.dayLabel}>{day.label}</Text>
-                                <Text style={styles.conditionLabel}>{CONDITION_LABELS[day.condition]}</Text>
+                                <WeatherIcon condition={day.condition} size={32} />
                                 <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
                                 <Text style={styles.dayTemps}>
-                                    <Text style={styles.dayHi}>{day.highF}°</Text>{' '}
-                                    <Text style={styles.mutedSmall}>{day.lowF}°</Text>
+                                    {day.highF !== undefined && <Text style={styles.dayHi}>{day.highF}°</Text>}
+                                    {day.lowF !== undefined && (
+                                        <Text style={styles.mutedSmall}>{day.highF !== undefined ? ' ' : ''}{day.lowF}°</Text>
+                                    )}
                                 </Text>
                             </View>
                         ))}
@@ -151,18 +234,33 @@ export function DetailScreen({ navigation, route }: Props) {
             </View>
 
             <View style={styles.historySection}>
-                <Text style={styles.sectionLabel}>ALERT HISTORY</Text>
-                {MOCK_ALERT_HISTORY.map(item => (
+                <Text style={styles.sectionLabel}>ALERT HISTORY · PAST 7 DAYS</Text>
+                {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
+                {history.map(item => (
                     <View key={item.id} style={styles.historyRow}>
                         <View style={[styles.dot, { backgroundColor: colors.severity[item.severity] }]} />
                         <View style={styles.historyTextGroup}>
                             <Text style={styles.historyHeadline}>{item.headline}</Text>
                             <Text style={styles.mutedSmall}>{item.dateRangeLabel}</Text>
                         </View>
-                        <Text style={styles.expiredTag}>Expired</Text>
+                        <Text style={styles.expiredTag}>{item.cancelled ? 'Cancelled' : 'Expired'}</Text>
                     </View>
                 ))}
             </View>
+
+            <Pressable
+                onPress={() =>
+                    confirmDeleteLocation(location, () => {
+                        removeLocation(location.id);
+                        navigation.popTo('Dashboard');
+                    })
+                }
+                style={({ pressed }) => [styles.deleteButton, pressed && styles.deleteButtonPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${location.city}, ${location.state}`}
+            >
+                <Text style={styles.deleteButtonText}>Remove location</Text>
+            </Pressable>
         </ScrollView>
     );
 }
@@ -172,12 +270,10 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
     headerRow: { flexDirection: 'row' },
     backButton: {
-        width: 36, height: 36, borderRadius: 18,
+        width: 36, height: 36, borderRadius: radius.pill,
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         alignItems: 'center', justifyContent: 'center',
     },
-    backButtonText: { color: colors.text, fontSize: 16, fontWeight: '700' },
-    titleBlock: { gap: 4 },
     cityTitle: { ...typography.h1, color: colors.text },
     mutedCaption: { ...typography.caption, color: colors.textMuted },
     alertCard: {
@@ -185,7 +281,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         borderTopWidth: 3, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
     },
     alertEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    eyebrow: { ...typography.caption, color: colors.textMuted, fontWeight: '700', letterSpacing: 1 },
+    eyebrow: { ...typography.caption, fontFamily: fonts.bold, letterSpacing: 1, color: colors.textMuted },
     alertHeadline: { ...typography.h2, color: colors.text },
     alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
     alertSection: { gap: 4 },
@@ -194,60 +290,78 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     instructionBox: {
         backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
     },
-    dot: { width: 8, height: 8, borderRadius: 4 },
+    instructionParagraph: { marginTop: spacing.xs },
+    dot: { width: 8, height: 8, borderRadius: radius.pill },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md, padding: spacing.lg, gap: spacing.md,
     },
     heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-    tempText: { fontSize: 52, fontWeight: '700', color: colors.text },
+    tempText: { ...typography.display, color: colors.text },
+    // SkyCard keeps its glow and details placed for an icon at the bottom
+    // left with this padding; move both together.
+    skyContent: { padding: spacing.md, gap: spacing.sm },
+    skyHeader: { gap: 2 },
+    skyCity: { ...typography.h1, ...skyText },
+    skyCaption: { ...typography.caption, ...skyText, opacity: 0.85 },
+    skyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    skyTextGroup: { flex: 1, gap: 2 },
+    skyTemp: { ...typography.display, ...skyText },
+    skyForecast: { ...typography.body, fontFamily: fonts.semiBold, ...skyText },
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
-    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    // Two columns flush with both edges; the 3% left between them is about
+    // the same as the row gap.
+    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
     statChip: {
-        width: '47%', backgroundColor: colors.surfaceAlt, borderRadius: radius.sm,
+        width: '48.5%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
         padding: spacing.sm, gap: 2,
     },
-    statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1, color: colors.textMuted },
-    statValue: { ...typography.body, fontWeight: '600', color: colors.text },
+    statLabel: { ...typography.micro, color: colors.textMuted },
+    statValue: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     forecastSection: { gap: spacing.sm },
     forecastHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1.5, color: colors.textMuted },
-    tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: 20, padding: 3, gap: 2 },
-    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 17 },
+    sectionLabel: { ...typography.label, color: colors.textMuted },
+    tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
+    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: radius.pill },
     tabButtonActive: { backgroundColor: colors.surface },
-    tabButtonText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+    tabButtonText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.textMuted },
     tabButtonTextActive: { color: colors.text },
     hourCard: {
         width: 68, alignItems: 'center', gap: 6, backgroundColor: colors.surface,
         borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
         padding: spacing.sm, marginRight: spacing.sm,
     },
-    hourLabel: { fontSize: 10, fontWeight: '700', color: colors.textMuted },
-    conditionLabel: { fontSize: 11, color: colors.text },
-    hourTemp: { fontSize: 14, fontWeight: '700', color: colors.text },
-    mutedSmall: { fontSize: 11, color: colors.textMuted },
+    hourLabel: { ...typography.micro, letterSpacing: 0, color: colors.textMuted },
+    hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
+    mutedSmall: { ...typography.caption, color: colors.textMuted },
     dayRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
         paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
     },
-    dayLabel: { ...typography.body, fontWeight: '600', color: colors.text, width: 52 },
-    dayTemps: { marginLeft: 'auto' },
-    dayHi: { fontWeight: '700', color: colors.text },
+    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 52 },
+    dayTemps: { ...typography.body, marginLeft: 'auto' },
+    dayHi: { fontFamily: fonts.bold, color: colors.text },
     aiSummaryCard: {
         backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent,
         borderStyle: 'dashed', borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
     },
-    aiEyebrow: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: colors.accent },
-    aiPlaceholderText: { ...typography.body, color: colors.textMuted, fontStyle: 'italic', lineHeight: 20 },
+    aiEyebrow: { ...typography.label, letterSpacing: 1, color: colors.accent },
+    aiPlaceholderText: { ...typography.body, fontFamily: fonts.italic, color: colors.textMuted, lineHeight: 20 },
     historySection: { gap: spacing.xs },
     historyRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
         paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
     },
     historyTextGroup: { flex: 1, gap: 2 },
-    historyHeadline: { ...typography.body, fontWeight: '600', color: colors.text },
+    historyHeadline: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+    deleteButton: {
+        borderWidth: 1, borderColor: colors.severity.extreme, borderRadius: radius.md,
+        paddingVertical: spacing.sm + 4, alignItems: 'center',
+    },
+    deleteButtonPressed: { opacity: 0.7 },
+    deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
     expiredTag: {
-        fontSize: 10, fontWeight: '600', color: colors.textMuted, backgroundColor: colors.surfaceAlt,
-        borderRadius: 10, paddingVertical: 3, paddingHorizontal: 8,
+        ...typography.micro, fontFamily: fonts.semiBold, letterSpacing: 0, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
+        borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8,
     },
 });

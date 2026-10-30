@@ -22,6 +22,7 @@ export interface WeatherSnapshot {
   windSpeedMph: number;
   windDirection: string;
   shortForecast: string;
+  condition: WeatherCondition;
   fetchedAt: string;
   isStale: boolean;
 }
@@ -59,7 +60,19 @@ export interface WeatherAlert {
   expires: string;
 }
 
-export type WeatherCondition = 'sun' | 'cloud' | 'rain' | 'storm';
+// Named after the Meteocons icon files (src/assets/meteocons), so a
+// condition is also its icon's file name.
+export type WeatherCondition =
+  | 'clear-day'
+  | 'clear-night'
+  | 'partly-cloudy-day'
+  | 'partly-cloudy-night'
+  | 'cloudy'
+  | 'overcast'
+  | 'rain'
+  | 'thunderstorms'
+  | 'snow'
+  | 'fog';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
@@ -70,14 +83,14 @@ export interface HourlyForecast {
 
 export interface DailyForecast {
   label: string; // e.g. 'Today', 'Tue'
-  highF: number;
-  lowF: number;
+  highF?: number; // missing on an evening "Tonight" card, which has only a low
+  lowF?: number;
   precipitationChance: number;
   condition: WeatherCondition;
 }
 
 export interface ConditionStat {
-  label: string; // e.g. 'Humidity', 'UV index'
+  label: string; // e.g. 'Humidity', 'Dew point'
   value: string; // pre-formatted display string, e.g. '64%'
 }
 
@@ -85,5 +98,15 @@ export interface AlertHistoryEntry {
   id: string;
   headline: string;
   severity: AlertSeverity;
-  dateRangeLabel: string; // pre-formatted, e.g. 'Expired Sep 15 — 6:40 PM'
+  dateRangeLabel: string; // pre-formatted, e.g. 'Ended Oct 16 — 7:00 PM'
+  cancelled: boolean; // NWS cancelled it before its planned end
+}
+
+// Everything the dashboard card and detail screen show for one location,
+// built from GET /api/weather/current by services/weather.ts.
+export interface LocationWeather {
+  snapshot: WeatherSnapshot;
+  stats: ConditionStat[];
+  hourly: HourlyForecast[];
+  daily: DailyForecast[];
 }
