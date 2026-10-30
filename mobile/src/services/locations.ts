@@ -37,10 +37,15 @@ export interface LocationSearchResult {
 export async function searchLocations(query: string): Promise<LocationSearchResult[]> {
   const response = await fetch(
     `${BASE_URL}/api/locations/search?query=${encodeURIComponent(query)}`,
+    {
+      headers: await authHeaders(),
+    },
   );
+
   if (!response.ok) {
     throw new Error(`GET /api/locations/search failed (${response.status})`);
   }
+
   return (await response.json()) as LocationSearchResult[];
 }
 
