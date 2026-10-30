@@ -1,11 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { GestureResponderEvent, LayoutChangeEvent, PanResponder, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, G, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { fonts, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { HourlyForecast } from '../types';
 import { rainWords } from '../utils/weatherWords';
 import { labelBelow, rainLabelHours, runs, tempLabelHours } from '../utils/graphLabels';
+import { monotonePath } from '../utils/monotoneCurve';
 import { CONDITION_LABELS, WeatherIcon } from './WeatherIcon';
 
 // The next 24 hours as one graph, so the shape of the day reads at a
@@ -148,8 +149,10 @@ export function HourlyGraph({ hours }: { hours: HourlyForecast[] }) {
                 })}
               </G>
 
-              <Polyline
-                points={hours.map((h, i) => `${x(i).toFixed(1)},${y(h.temperatureF).toFixed(1)}`).join(' ')}
+              {/* Curved between hours, but through every hour's real value and
+                  never past its neighbors (see monotoneCurve). */}
+              <Path
+                d={monotonePath(ys.map((py, i) => ({ x: x(i), y: py })))}
                 fill="none"
                 stroke={colors.text}
                 strokeWidth={2}
