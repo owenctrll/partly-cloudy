@@ -104,6 +104,10 @@ export type StatIcon =
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
+  // The hour in words, with which day it falls on, since the 24 hours cross
+  // midnight: 'Now', 'Today, 3 PM', 'Tonight, 9 PM', 'Tomorrow, 2 AM'.
+  when: string;
+  isDaytime: boolean; // between sunrise and sunset at the location
   temperatureF: number;
   precipitationChance: number;
   condition: WeatherCondition;
@@ -111,6 +115,7 @@ export interface HourlyForecast {
 
 export interface DailyForecast {
   label: string; // e.g. 'Today', 'Tue'
+  shortForecast: string; // the NWS's few words, in sentence case: 'Partly sunny'
   highF?: number; // missing on an evening "Tonight" card, which has only a low
   lowF?: number;
   precipitationChance: number;

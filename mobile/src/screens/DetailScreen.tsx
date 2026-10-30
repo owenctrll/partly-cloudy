@@ -6,6 +6,8 @@ import { Chevron } from '../components/Chevron';
 import { AlertDetailCard } from '../components/AlertDetailCard';
 import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
+import { DailyForecastList } from '../components/DailyForecastList';
+import { HourlyGraph } from '../components/HourlyGraph';
 import { WeatherDetailsCard } from '../components/WeatherDetailsCard';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
@@ -167,62 +169,30 @@ export function DetailScreen({ navigation, route }: Props) {
             <View style={styles.forecastSection}>
                 <View style={styles.forecastHeaderRow}>
                     <Text style={styles.sectionLabel}>Forecast</Text>
-                    <View style={styles.tabToggle}>
-                        <Pressable
-                            onPress={() => setForecastView('hourly')}
-                            style={[styles.tabButton, forecastView === 'hourly' && styles.tabButtonActive]}
-                        >
-                            <Text style={[styles.tabButtonText, forecastView === 'hourly' && styles.tabButtonTextActive]}>Hourly</Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={() => setForecastView('daily')}
-                            style={[styles.tabButton, forecastView === 'daily' && styles.tabButtonActive]}
-                        >
-                            <Text style={[styles.tabButtonText, forecastView === 'daily' && styles.tabButtonTextActive]}>7-Day</Text>
-                        </Pressable>
+                    {/* Hourly or the week, one at a time, so the screen stays a
+                        steady length. */}
+                    <View style={styles.tabToggle} accessibilityRole="tablist">
+                        {([['hourly', 'Hourly'], ['daily', '7-Day']] as const).map(([view, label]) => (
+                            <Pressable
+                                key={view}
+                                onPress={() => setForecastView(view)}
+                                style={[styles.tabButton, forecastView === view && styles.tabButtonActive]}
+                                hitSlop={{ top: 4, bottom: 4 }}
+                                accessibilityRole="tab"
+                                accessibilityState={{ selected: forecastView === view }}
+                            >
+                                <Text style={[styles.tabButtonText, forecastView === view && styles.tabButtonTextActive]}>{label}</Text>
+                            </Pressable>
+                        ))}
                     </View>
                 </View>
 
                 {!weather ? (
                     <Text style={styles.mutedSmall}>{weatherMessage}</Text>
                 ) : forecastView === 'hourly' ? (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        {weather.hourly.map((hour, i) => (
-                            <View key={i} style={styles.hourCard}>
-                                <Text style={styles.hourLabel}>{hour.label}</Text>
-                                <WeatherIcon condition={hour.condition} size={36} />
-                                <Text style={styles.hourTemp}>{hour.temperatureF}°</Text>
-                                <Text style={styles.mutedSmall}>{hour.precipitationChance}%</Text>
-                            </View>
-                        ))}
-                    </ScrollView>
+                    <HourlyGraph hours={weather.hourly} />
                 ) : (
-                    <View>
-                        {weather.daily.map((day, i) => (
-                            <View key={i} style={styles.dayRow}>
-                                <Text style={styles.dayLabel} numberOfLines={1}>{day.label}</Text>
-                                <WeatherIcon condition={day.condition} size={32} />
-                                <Text style={styles.mutedSmall}>{day.precipitationChance}%</Text>
-                                {/* High and low in fixed columns so they line up down
-                                    the list; an evening "Tonight" leaves the high blank. */}
-                                <View
-                                    style={styles.dayTemps}
-                                    accessible
-                                    accessibilityLabel={[
-                                        day.highF !== undefined ? `High ${day.highF}°` : '',
-                                        day.lowF !== undefined ? `Low ${day.lowF}°` : '',
-                                    ].filter(Boolean).join(', ')}
-                                >
-                                    <Text style={[styles.dayTemp, styles.dayHigh]}>
-                                        {day.highF !== undefined && <><Text style={styles.dayArrow}>↑</Text>{day.highF}°</>}
-                                    </Text>
-                                    <Text style={[styles.dayTemp, styles.dayLow]}>
-                                        {day.lowF !== undefined && <><Text style={styles.dayArrow}>↓</Text>{day.lowF}°</>}
-                                    </Text>
-                                </View>
-                            </View>
-                        ))}
-                    </View>
+                    <DailyForecastList days={weather.daily} alert={alert} />
                 )}
             </View>
 
@@ -296,33 +266,16 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     // the same as the row gap.
     forecastSection: { gap: spacing.sm },
     forecastHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    sectionLabel: { ...typography.label, color: colors.textMuted },
+    sectionLabel: { ...typography.heading, color: colors.accentLarge },
     tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
-    tabButton: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: radius.pill },
+    tabButton: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill },
     tabButtonActive: { backgroundColor: colors.surface },
-    tabButtonText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.textMuted },
+    tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
     tabButtonTextActive: { color: colors.text },
-    hourCard: {
-        width: 68, alignItems: 'center', gap: 6, backgroundColor: colors.surface,
-        borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
-        padding: spacing.sm, marginRight: spacing.sm,
-    },
-    hourLabel: { ...typography.micro, color: colors.textMuted },
-    hourTemp: { ...typography.body, fontFamily: fonts.bold, color: colors.text },
     mutedSmall: { ...typography.caption, color: colors.textMuted },
-    dayRow: {
-        flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-        paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
-    },
     // Wide enough for "Tonight", the longest label.
-    dayLabel: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text, width: 64 },
-    dayTemps: { flexDirection: 'row', marginLeft: 'auto', gap: spacing.sm },
     // Same size for both, so neither reads as the "main" number; the arrows
     // say which is which.
-    dayTemp: { ...typography.body, fontFamily: fonts.semiBold, fontVariant: ['tabular-nums'], width: 48, textAlign: 'right' },
-    dayHigh: { color: colors.text },
-    dayLow: { color: colors.textMuted },
-    dayArrow: { fontFamily: fonts.bold, color: colors.textMuted },
     historySection: { gap: spacing.xs },
     historyRow: {
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,

@@ -316,6 +316,21 @@ function formatHourLabel(iso: string | null): string {
   return `${h}${suffix}`;
 }
 
+// "9 PM", for an hour written out in words.
+function formatHourWords(iso: string | null): string {
+  const clock = localClock(iso);
+  if (!clock) return NO_VALUE;
+  const { h, suffix } = to12Hour(clock.hour);
+  return `${h} ${suffix}`;
+}
+
+// NWS short forecasts are in title case ("Chance Showers And
+// Thunderstorms"); the app shows them in sentence case.
+function sentenceCase(text: string): string {
+  const lower = text.trim().toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 function formatClockTime(iso: string | null): string {
   const clock = localClock(iso);
   if (!clock) return NO_VALUE;
@@ -381,20 +396,29 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
   // whichever are left.
   const stats = allStats.filter(stat => stat.value !== NO_VALUE);
 
-  const hourly: HourlyForecast[] = hourlyRaw
-    .filter(period => period.temperature !== null)
-    .map((period, i) => ({
+  const hourlyPeriods = hourlyRaw.filter(period => period.temperature !== null);
+  // NWS times are written in the location's own offset, so the date at the
+  // start of the string is the location's date.
+  const firstDate = hourlyPeriods[0]?.startTime?.slice(0, 10);
+  const hourly: HourlyForecast[] = hourlyPeriods.map((period, i) => {
+    const isDaytime = isDaytimeAt(period.startTime, raw.sunrise, raw.sunset);
+    const day = period.startTime?.slice(0, 10) !== firstDate ? 'Tomorrow' : isDaytime ? 'Today' : 'Tonight';
+    return {
       label: i === 0 ? 'Now' : formatHourLabel(period.startTime),
+      when: i === 0 ? 'Now' : `${day}, ${formatHourWords(period.startTime)}`,
+      isDaytime,
       // 'Now' matches the hero (the station reading) where it has one.
       temperatureF: Math.round(i === 0 ? temperatureF : period.temperature!),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
       condition: i === 0 ? currentCondition : periodCondition(period),
-    }));
+    };
+  });
 
   const daily: DailyForecast[] = dailyRaw
     .filter(period => period.temperature !== null || period.lowTemperature !== null)
     .map(period => ({
       label: formatDayLabel(period),
+      shortForecast: sentenceCase(period.description ?? ''),
       ...(period.temperature !== null ? { highF: Math.round(period.temperature) } : {}),
       ...(period.lowTemperature !== null ? { lowF: Math.round(period.lowTemperature) } : {}),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
