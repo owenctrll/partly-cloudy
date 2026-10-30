@@ -34,15 +34,22 @@ describe('windArrowIcon', () => {
     expect(windArrowIcon('NE')).toBe('wind-direction-sw');
   });
 
+  it("uses the nearest arrow for a forecast's sixteen-point direction", () => {
+    expect(windArrowIcon('SSE')).toBe('wind-direction-n');
+    expect(windArrowIcon('ENE')).toBe('wind-direction-w');
+    expect(windArrowIcon('NNW')).toBe('wind-direction-s');
+  });
+
   it('has no arrow for an unknown direction', () => {
     expect(windArrowIcon('')).toBeNull();
-    expect(windArrowIcon('SSE')).toBeNull();
+    expect(windArrowIcon('VRB')).toBeNull();
   });
 });
 
 describe('compassName', () => {
   it('spells out the direction', () => {
     expect(compassName('SE')).toBe('southeast');
+    expect(compassName('SSE')).toBe('south-southeast');
     expect(compassName('')).toBe('');
   });
 });

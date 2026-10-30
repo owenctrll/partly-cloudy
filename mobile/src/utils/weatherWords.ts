@@ -28,28 +28,31 @@ export function windWords(mph: number): string {
   return 'Very windy';
 }
 
-const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
-type Point = (typeof POINTS)[number];
+// Station readings come as eight points ("SE"); NWS forecasts, which the
+// app falls back to when a station doesn't report wind, use sixteen ("SSE").
+const POINTS_16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const NAMES_16 = [
+  'north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast',
+  'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest',
+];
+const ARROWS_8 = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
 
-const NAMES: Record<Point, string> = {
-  N: 'north', NE: 'northeast', E: 'east', SE: 'southeast',
-  S: 'south', SW: 'southwest', W: 'west', NW: 'northwest',
-};
-
-const isPoint = (compass: string): compass is Point => (POINTS as readonly string[]).includes(compass);
-
-/** "SE" → "southeast"; empty when the direction isn't one of the eight. */
+/** "SE" → "southeast", "SSE" → "south-southeast"; empty when unknown. */
 export function compassName(compass: string): string {
-  return isPoint(compass) ? NAMES[compass] : '';
+  const i = POINTS_16.indexOf(compass);
+  return i < 0 ? '' : NAMES_16[i];
 }
 
 /**
  * The arrow for a wind direction. Weather reports give where the wind
  * comes from, but people read an arrow as where it's going, so a wind from
- * the southeast gets the arrow pointing northwest (wind-direction-nw).
+ * the southeast gets the arrow pointing northwest (wind-direction-nw). There
+ * are only eight arrows, so a sixteen-point direction takes the nearest,
+ * rounding clockwise when it's halfway (from SSE → as from S).
  */
 export function windArrowIcon(fromCompass: string): StatIcon | null {
-  if (!isPoint(fromCompass)) return null;
-  const toward = POINTS[(POINTS.indexOf(fromCompass) + 4) % 8];
-  return `wind-direction-${toward.toLowerCase()}` as StatIcon;
+  const i = POINTS_16.indexOf(fromCompass);
+  if (i < 0) return null;
+  const from8 = Math.round(i / 2) % 8;
+  return `wind-direction-${ARROWS_8[(from8 + 4) % 8]}` as StatIcon;
 }
