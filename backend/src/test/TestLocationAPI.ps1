@@ -110,7 +110,7 @@ if ($sample.Status -eq 200) {
         $sampleValid = ($data.cityName -eq 'Stillwater' -and $data.stateName -eq 'OK')
     }
     catch { Write-Host "Sample JSON parsing error: $($_.Exception.Message)" }
-} 
+}
 Record-Test 'GET sample location' $sampleValid "HTTP $($sample.Status), expected Stillwater, OK"
 
 $noAuth = Send-Request GET '/api/locations'
@@ -185,7 +185,7 @@ try {
         $updatedPayload = @{
             cityName = 'Tulsa'
             stateName = 'OK'
-            placeId = 'updated-test-place-id'
+            placeId = 'test-place-id'
             latitude = 36.154
             longitude = -95.993
         } | ConvertTo-Json
@@ -219,7 +219,7 @@ try {
                     $updatedLocation.id -eq $locationId -and
                     $updatedLocation.cityName -eq 'Tulsa' -and
                     $updatedLocation.stateName -eq 'OK' -and
-                    $updatedLocation.placeId -eq 'updated-test-place-id' -and
+                    $updatedLocation.placeId -eq 'test-place-id' -and
                     [double]$updatedLocation.latitude -eq 36.154 -and
                     [double]$updatedLocation.longitude -eq -95.993
                 )
