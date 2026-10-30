@@ -15,8 +15,8 @@ export type RootStackParamList = {
     // the dashboard so the detail screen doesn't refetch them.
     // isCurrentLocation: the phone's location, which isn't saved, so it can't be removed.
     LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather; isCurrentLocation?: boolean };
-    Settings: undefined;
-    // tint: the dashboard's sky tint, so this screen keeps the same colors.
+    // tint: the dashboard's sky tint, so these screens keep the same colors.
+    Settings: { tint?: ScreenTint } | undefined;
     AddLocation: { tint?: ScreenTint } | undefined;
 };
 

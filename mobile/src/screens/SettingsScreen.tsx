@@ -3,14 +3,15 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
-import { ThemePreference, useTheme, useThemedStyles } from '../theme/ThemeContext';
+import { AlertLevelIcon } from '../components/AlertBadge';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { SkyTintProvider, ThemePreference, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import { fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
-import { severityRank } from '../utils/severity';
+import type { AlertLevel } from '../utils/alertLevel';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { AlertSeverity } from '../types';
 import { version as appVersion } from '../../package.json';
 
 // SPRINT 3: settings layout + notification preferences.
@@ -18,6 +19,10 @@ import { version as appVersion } from '../../package.json';
 // Notification choices are saved on-device only (see
 // NotificationSettingsContext) — nothing delivers notifications yet.
 // Locations are the user's saved locations (locations/LocationsContext).
+//
+// The screen keeps the dashboard's sky tint (passed in the route). Alerts
+// are chosen by level, the same Take action / Be prepared / Be aware the
+// badges show, so the setting matches what people see on the dashboard.
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -27,28 +32,28 @@ const APPEARANCE_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-const SEVERITY_OPTIONS: { value: AlertSeverity; label: string }[] = [
-  { value: 'extreme', label: 'Extreme' },
-  { value: 'severe', label: 'Severe' },
-  { value: 'moderate', label: 'Moderate' },
-  { value: 'minor', label: 'Minor' },
+// Each choice includes every level above it, so the icons show which
+// alerts it covers.
+const NOTIFY_OPTIONS: { value: AlertLevel; label: string; detail: string; levels: AlertLevel[] }[] = [
+  { value: 'act', label: 'Take action only', detail: 'Warnings: danger now or soon.', levels: ['act'] },
+  {
+    value: 'prepare',
+    label: 'Take action and Be prepared',
+    detail: 'Warnings and watches. Advisories stay quiet.',
+    levels: ['act', 'prepare'],
+  },
+  { value: 'aware', label: 'All alerts', detail: 'Also advisories and statements.', levels: ['act', 'prepare', 'aware'] },
 ];
 
-// e.g. 'severe' -> "Extreme and Severe alerts"
-function describeSeverities(minimum: AlertSeverity): string {
-  const included = SEVERITY_OPTIONS.filter(o => severityRank(o.value) <= severityRank(minimum)).map(o => o.label);
-  if (included.length === SEVERITY_OPTIONS.length) return 'all alerts';
-  if (included.length === 1) return `${included[0]} alerts only`;
-  return `${included.slice(0, -1).join(', ')} and ${included[included.length - 1]} alerts`;
-}
-
-export function SettingsScreen({ navigation }: Props) {
-  const { colors, scheme, preference, setPreference } = useTheme();
-  const styles = useThemedStyles(makeStyles);
+export function SettingsScreen({ navigation, route }: Props) {
+  const tint = route.params?.tint ?? 'cloudy';
+  useClaimScreenTint(tint);
+  const { colors, scheme, preference, setPreference } = useTheme(tint);
+  const styles = useThemedStyles(makeStyles, tint);
   const {
     settings,
     setEnabled,
-    setMinimumSeverity,
+    setNotifyFor,
     setChannel,
     setLocationEnabled,
     isLocationEnabled,
@@ -118,22 +123,26 @@ export function SettingsScreen({ navigation }: Props) {
   return (
     // "handled" so Save/Cancel work on the first tap while the name
     // keyboard is open, instead of the tap just closing the keyboard.
+    <SkyTintProvider tint={tint}>
+    <View style={styles.screen}>
+    <SkyBackdrop />
     <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <Pressable
           onPress={() => navigation.goBack()}
           style={styles.backButton}
+          hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel="Back to dashboard"
         >
           <Chevron direction="left" color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.title} accessibilityRole="header">Settings</Text>
       </View>
 
       {/* ACCOUNT */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Account</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">Account</Text>
         <View style={styles.card}>
           {editingName ? (
             <View style={styles.row}>
@@ -149,10 +158,16 @@ export function SettingsScreen({ navigation }: Props) {
                 returnKeyType="done"
                 accessibilityLabel="Name"
               />
-              <Pressable onPress={() => setEditingName(false)} disabled={savingName} accessibilityRole="button">
+              <Pressable onPress={() => setEditingName(false)} disabled={savingName} style={styles.rowActionButton} accessibilityRole="button">
                 <Text style={styles.rowAction}>Cancel</Text>
               </Pressable>
-              <Pressable onPress={saveName} disabled={savingName || !nameDraft.trim()} accessibilityRole="button">
+              <Pressable
+                onPress={saveName}
+                disabled={savingName || !nameDraft.trim()}
+                style={styles.rowActionButton}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: savingName || !nameDraft.trim(), busy: savingName }}
+              >
                 <Text style={[styles.rowAction, styles.rowActionPrimary, (savingName || !nameDraft.trim()) && styles.disabled]}>
                   {savingName ? 'Saving…' : 'Save'}
                 </Text>
@@ -186,7 +201,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* APPEARANCE */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Appearance</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">Appearance</Text>
         <View style={styles.tabToggle}>
           {APPEARANCE_OPTIONS.map(option => {
             const selected = preference === option.value;
@@ -209,7 +224,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* DASHBOARD */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Dashboard</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">Dashboard</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.rowText}>
@@ -228,7 +243,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* NOTIFICATIONS */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Notifications</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">Notifications</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.rowText}>
@@ -243,36 +258,45 @@ export function SettingsScreen({ navigation }: Props) {
             />
           </View>
         </View>
+        {notificationsOff && (
+          <Text style={styles.sectionCaption}>Turn on weather alerts to choose the rest.</Text>
+        )}
       </View>
 
-      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>Notify me for</Text>
-        <View style={styles.tabToggle}>
-          {SEVERITY_OPTIONS.map(option => {
-            const selected = settings.minimumSeverity === option.value;
+      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.subLabel}>Notify me for</Text>
+        <View style={styles.card} accessibilityRole="radiogroup">
+          {NOTIFY_OPTIONS.map((option, index) => {
+            const selected = settings.notifyFor === option.value;
             return (
               <Pressable
                 key={option.value}
-                onPress={() => setMinimumSeverity(option.value)}
-                style={[styles.tabButton, styles.severityButton, selected && styles.tabButtonActive]}
+                onPress={() => setNotifyFor(option.value)}
+                style={({ pressed }) => [styles.row, index > 0 && styles.rowDivider, pressed && styles.pressed]}
                 accessibilityRole="radio"
-                accessibilityState={{ selected, disabled: notificationsOff }}
+                accessibilityState={{ selected, checked: selected, disabled: notificationsOff }}
+                accessibilityLabel={`${option.label}. ${option.detail}`}
               >
-                <View style={[styles.dot, { backgroundColor: colors.severity[option.value] }]} />
-                <Text style={[styles.tabButtonText, selected && styles.tabButtonTextActive]}>
-                  {option.label}
-                </Text>
+                <View style={styles.levelIcons}>
+                  {option.levels.map(level => (
+                    <AlertLevelIcon key={level} level={level} color={colors.text} cutout={colors.surface} size={16} />
+                  ))}
+                </View>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowLabel}>{option.label}</Text>
+                  <Text style={styles.rowCaption}>{option.detail}</Text>
+                </View>
+                <View style={[styles.radio, selected && styles.radioOn]}>
+                  {selected && <View style={styles.radioDot} />}
+                </View>
               </Pressable>
             );
           })}
         </View>
-        <Text style={styles.sectionCaption}>
-          You’ll be notified for {describeSeverities(settings.minimumSeverity)}.
-        </Text>
       </View>
 
-      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>Send alerts by</Text>
+      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.subLabel}>Send alerts by</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Push notification</Text>
@@ -305,8 +329,8 @@ export function SettingsScreen({ navigation }: Props) {
         )}
       </View>
 
-      <View style={[styles.section, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.sectionLabel}>Locations</Text>
+      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={styles.subLabel}>Alerts for these places</Text>
         <View style={styles.card}>
           {locations.length === 0 && (
             <View style={styles.row}>
@@ -330,7 +354,7 @@ export function SettingsScreen({ navigation }: Props) {
 
       {/* ABOUT */}
       <View style={styles.section}>
-        <Text style={styles.sectionLabel}>About</Text>
+        <Text style={styles.sectionLabel} accessibilityRole="header">About</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Version</Text>
@@ -350,11 +374,14 @@ export function SettingsScreen({ navigation }: Props) {
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
     </ScrollView>
+    </View>
+    </SkyTintProvider>
   );
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1 },
   content: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   backButton: {
@@ -362,9 +389,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
-  title: { ...typography.h1, color: colors.text },
+  title: { ...typography.h1, color: colors.text, flex: 1 },
   section: { gap: spacing.sm },
-  sectionLabel: { ...typography.label, color: colors.textMuted },
+  // Notifications' parts sit closer under its heading than the next section.
+  subsection: { gap: spacing.sm, marginTop: -spacing.sm },
+  sectionLabel: { ...typography.heading, color: colors.accentLarge },
+  subLabel: { ...typography.label, fontSize: 14, color: colors.text },
   sectionCaption: { ...typography.caption, color: colors.textMuted },
   warningCaption: { color: colors.severity.severe },
   disabled: { opacity: 0.45 },
@@ -389,21 +419,30 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   rowValue: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
   rowCaption: { ...typography.caption, color: colors.textMuted },
   rowValueGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  rowActionButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
   rowAction: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   rowActionPrimary: { color: colors.accent },
   nameInput: { ...typography.body, color: colors.text, flex: 1, paddingVertical: 0 },
   tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
-  tabButton: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.pill },
-  severityButton: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  tabButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.pill },
   tabButtonActive: { backgroundColor: colors.surface },
   tabButtonText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   tabButtonTextActive: { color: colors.text },
-  dot: { width: 7, height: 7, borderRadius: radius.pill },
+  // Fixed width so the labels line up whether a row shows one icon or three.
+  levelIcons: { width: 56, flexDirection: 'row', gap: 4 },
+  radio: {
+    width: 22, height: 22, borderRadius: radius.pill,
+    borderWidth: 2, borderColor: colors.textMuted,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  radioOn: { borderColor: colors.accent },
+  radioDot: { width: 10, height: 10, borderRadius: radius.pill, backgroundColor: colors.accent },
   signOutButton: {
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.severity.extreme,
-    borderRadius: radius.sm,
-    paddingVertical: 12,
+    borderRadius: radius.md,
+    minHeight: 48,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   pressed: { opacity: 0.7 },

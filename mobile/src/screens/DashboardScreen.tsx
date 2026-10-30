@@ -180,7 +180,7 @@ export function DashboardScreen() {
       <SideMenu
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
-        onOpenSettings={() => navigation.navigate('Settings')}
+        onOpenSettings={() => navigation.navigate('Settings', { tint })}
       />
 
       <View style={styles.headerRow}>

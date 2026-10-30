@@ -1,3 +1,5 @@
+import type { AlertLevel } from '../utils/alertLevel';
+
 // Domain types derived from SRS §3.1. Shapes are my best guess pending
 // confirmation against whatever the Spring Boot backend actually returns.
 
@@ -33,7 +35,9 @@ export type AlertSeverity = 'extreme' | 'severe' | 'moderate' | 'minor';
 // (settings/NotificationSettingsContext.tsx) — no backend endpoint yet.
 export interface NotificationSettings {
   enabled: boolean; // master switch; off means nothing below applies
-  minimumSeverity: AlertSeverity; // notify at this severity and above
+  // The least urgent alert level to notify for, e.g. 'prepare' means
+  // warnings and watches but not advisories.
+  notifyFor: AlertLevel;
   channels: Record<NotificationChannel, boolean>;
   // Per-location choices keyed by SavedLocation.id. A location with no
   // entry falls back to its own notificationsEnabled.

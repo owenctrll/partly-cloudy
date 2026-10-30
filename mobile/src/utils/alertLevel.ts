@@ -27,6 +27,11 @@ export function alertLevel(event: string): AlertLevel {
 
 const LEVEL_RANK: Record<AlertLevel, number> = { act: 0, prepare: 1, aware: 2 };
 
+/** Whether an alert at `level` gets a notification when the user chose `notifyFor`. */
+export function notifiesFor(level: AlertLevel, notifyFor: AlertLevel): boolean {
+  return LEVEL_RANK[level] <= LEVEL_RANK[notifyFor];
+}
+
 /** Most urgent first: by level, then by the NWS severity within a level. */
 export function compareAlerts(
   a: Pick<WeatherAlert, 'headline' | 'severity'>,
