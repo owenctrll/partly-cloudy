@@ -9,7 +9,7 @@ import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/ThemeContext';
 import { SkyBackdrop } from '../components/SkyBackdrop';
-import { tintForCondition } from '../utils/skyTint';
+import { dashboardTint } from '../utils/skyTint';
 import { compareAlerts } from '../utils/alertLevel';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
@@ -47,11 +47,6 @@ export function DashboardScreen() {
   } = useLocations();
   const { state: current, refresh: refreshCurrent, requestPermission } = useCurrentLocation();
   const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
-  // The dashboard takes its tint from the current location's sky, or stays
-  // neutral when there's no current location to go by.
-  const tint = tintForCondition(current.status === 'ready' ? current.weather.snapshot.condition : undefined);
-  useClaimScreenTint(tint);
-  const styles = useThemedStyles(makeStyles, tint);
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
@@ -100,6 +95,15 @@ export function DashboardScreen() {
       others: byUrgency.filter(loc => !favoriteIds.includes(loc.id)),
     };
   }, [locations, alerts, favoriteIds]);
+
+  // The dashboard takes its tint from the current location's sky, or from
+  // the first place in the list when there's no current location.
+  const tint = dashboardTint(
+    current.status === 'ready' ? current.weather.snapshot.condition : current.status === 'loading' ? 'loading' : undefined,
+    [...favorites, ...others].map(loc => weather[loc.id]?.snapshot.condition),
+  );
+  useClaimScreenTint(tint);
+  const styles = useThemedStyles(makeStyles, tint);
 
   // Group labels only once there's something to separate.
   const sections = useMemo(

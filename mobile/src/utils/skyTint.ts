@@ -26,3 +26,18 @@ const TINT_FOR: Record<WeatherCondition, ScreenTint> = {
 export function tintForCondition(condition?: WeatherCondition): ScreenTint {
   return condition ? TINT_FOR[condition] : 'cloudy';
 }
+
+/**
+ * The dashboard's tint: the current location's sky, or, when there's no
+ * current location (turned off, no permission, no fix), the first listed
+ * place whose weather has loaded, so people without location still see the
+ * screen follow the weather. While the current location is still loading
+ * it stays neutral, instead of showing another place's colors first.
+ */
+export function dashboardTint(
+  current: WeatherCondition | 'loading' | undefined,
+  listed: (WeatherCondition | undefined)[],
+): ScreenTint {
+  if (current === 'loading') return 'cloudy';
+  return tintForCondition(current ?? listed.find(condition => condition !== undefined));
+}
