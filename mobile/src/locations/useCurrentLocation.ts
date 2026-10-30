@@ -25,14 +25,22 @@ export type CurrentLocationState =
   | { status: 'unavailable' } // location is off on the phone, or no fix
   | { status: 'outside-us' }
   | { status: 'failed' }
-  | { status: 'ready'; location: SavedLocation; weather: LocationWeather; alert?: WeatherAlert };
+  // alertsFailed: the weather loaded but the alert check didn't, which must
+  // never read as "no alerts".
+  | { status: 'ready'; location: SavedLocation; weather: LocationWeather; alert?: WeatherAlert; alertsFailed: boolean };
 
 export function useCurrentLocation() {
   const { loaded, showCurrentLocation, askedForLocation, markAskedForLocation } = useDashboardSettings();
   const [state, setState] = useState<CurrentLocationState>({ status: 'loading' });
+  // Bumped per load, so an older load that finishes late (a cached fix
+  // still running when a refresh asks for a fresh one) can't overwrite it.
+  const latestLoad = useRef(0);
 
   const load = useCallback(async (fresh = false) => {
+    const loadId = ++latestLoad.current;
+    const stale = () => loadId !== latestLoad.current;
     if (!(await hasLocationPermission())) {
+      if (stale()) return;
       setState({ status: 'needs-permission' });
       return;
     }
@@ -42,14 +50,16 @@ export function useCurrentLocation() {
       const location = await fetchCurrentLocation(fresh);
       const [weather, alerts] = await Promise.all([
         fetchWeather(location),
-        // The card still works without alerts.
+        // The card still works without alerts, but says it couldn't check.
         fetchActiveAlerts(location).catch(e => {
           console.warn(e);
-          return [];
+          return null;
         }),
       ]);
-      setState({ status: 'ready', location, weather, alert: alerts[0] });
+      if (stale()) return;
+      setState({ status: 'ready', location, weather, alert: alerts?.[0], alertsFailed: alerts === null });
     } catch (e) {
+      if (stale()) return;
       console.warn('Couldn’t load current location', e);
       if (e instanceof OutsideUSError) setState({ status: 'outside-us' });
       else if (e instanceof LocationUnavailableError) setState({ status: 'unavailable' });
@@ -94,8 +104,9 @@ export function useCurrentLocation() {
 
   return {
     state: showCurrentLocation ? state : ({ status: 'off' } as const),
-    // Pull-to-refresh and "Try again" get a new position.
-    refresh: () => load(true),
+    // Pull-to-refresh and "Try again" get a new position, unless the card is
+    // turned off: then the phone's location isn't read at all.
+    refresh: () => (showCurrentLocation ? load(true) : Promise.resolve()),
     requestPermission,
   };
 }

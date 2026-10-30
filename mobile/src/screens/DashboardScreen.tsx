@@ -150,7 +150,10 @@ export function DashboardScreen() {
       alert: alerts[loc.id],
       onPress: () => openDetail(loc),
     }));
-  if (current.status === 'ready' && current.alert && !currentIsSaved) {
+  // Matching by name isn't matching by place: the phone can be inside a
+  // warning that doesn't reach the saved point with the same name, so the
+  // current location's alert is added unless it's that same alert.
+  if (current.status === 'ready' && current.alert && !alertEntries.some(entry => entry.alert.id === current.alert?.id)) {
     alertEntries.push({
       key: 'current-location',
       place: placeName(current.location),
@@ -159,10 +162,14 @@ export function DashboardScreen() {
       onPress: openCurrentDetail,
     });
   }
-  const placeCount = locations.length + (current.status === 'ready' && !currentIsSaved ? 1 : 0);
+  const currentCounted = current.status === 'ready' && !currentIsSaved;
+  const placeCount = locations.length + (currentCounted ? 1 : 0);
+  // A current location whose alert check failed counts as a place that
+  // couldn't be checked, never as one with no alerts.
+  const alertsFailedCount = failedCount + (currentCounted && current.alertsFailed ? 1 : 0);
   const alertsStatus = !alertsLoaded
     ? 'loading'
-    : locations.length > 0 && failedCount === locations.length
+    : placeCount > 0 && alertsFailedCount === placeCount
     ? 'failed'
     : 'ready';
 
@@ -226,7 +233,7 @@ export function DashboardScreen() {
               entries={alertEntries}
               status={alertsStatus}
               placeCount={placeCount}
-              failedCount={failedCount}
+              failedCount={alertsFailedCount}
             />
 
             <CurrentLocationCard
