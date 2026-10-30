@@ -111,7 +111,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   timeLeft: { ...typography.body, fontFamily: fonts.bold, fontSize: 16, color: colors.text },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
   fill: { height: '100%' },
-  timeLabels: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  // Wraps at large text sizes, so the two times never run into each other.
+  timeLabels: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: 2 },
   muted: { ...typography.caption, fontSize: 12.5, color: colors.textMuted },
   section: { gap: 2 },
   label: { ...typography.label, fontFamily: fonts.bold, fontSize: 14, color: colors.text },
