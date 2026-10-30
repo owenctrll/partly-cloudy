@@ -294,4 +294,108 @@ public void deleteUser(String uid) throws Exception {
     userReference.delete().get();
 }
 
+// Retrieves notification settings for a user.
+public Map<String, Object> getNotificationSettings(String uid) throws Exception {
+
+    // Get the user's Firestore document.
+    DocumentSnapshot user = getUser(uid);
+
+    if (!user.exists()) {
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found"
+        );
+    }
+
+    // Retrieve the notification settings stored in the user document.
+    Map<String, Object> settings = user.getData() == null
+            ? null
+            : (Map<String, Object>) user.getData().get("notificationSettings");
+
+    // If the user has no saved settings, return the defaults.
+    if (settings == null) {
+        settings = new HashMap<>();
+
+        settings.put("enabled", true);
+        settings.put("notifyFor", "prepare");
+
+        Map<String, Object> channels = new HashMap<>();
+        channels.put("push", true);
+        channels.put("email", false);
+
+        settings.put("channels", channels);
+        settings.put("locations", new HashMap<String, Boolean>());
+    } else {
+    settings = new HashMap<>(settings);
+
+    if (!settings.containsKey("notifyFor")) {
+        String oldSeverity = (String) settings.get("minimumSeverity");
+
+        String notifyFor = switch (oldSeverity == null ? "" : oldSeverity) {
+            case "extreme" -> "act";
+            case "severe" -> "prepare";
+            case "moderate", "minor" -> "aware";
+            default -> "prepare";
+        };
+
+        settings.put("notifyFor", notifyFor);
+    }
+
+    settings.remove("minimumSeverity");
+        }
+
+    return settings;
+}
+
+// Updates notification settings for a user.
+public void updateNotificationSettings(
+        String uid,
+        Map<String, Object> settings
+) throws Exception {
+
+    // Get the user's Firestore document.
+    DocumentSnapshot user = getUser(uid);
+
+    if (!user.exists()) {
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "User not found"
+        );
+    }
+
+    // Update only the notificationSettings field.
+    firestore.collection("users")
+            .document(uid)
+            .update("notificationSettings", settings)
+            .get();
+}
+
+// Register a device for an authenticated user and store the fcm token for sending push notifications.
+public void registerDevice(
+        String uid,
+        String deviceId,
+        String fcmToken
+) throws Exception {
+        DocumentSnapshot user = getUser(uid);
+
+        if(!user.exists()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                );
+        }
+
+        Map<String, Object> deviceData = new HashMap<>();
+
+        deviceData.put("fcmToken", fcmToken);
+        deviceData.put("platform", "android");
+        deviceData.put("updatedAt", com.google.cloud.Timestamp.now());
+
+        firestore.collection("users")
+                .document(uid)
+                .collection("devices")
+                .document(deviceId)
+                .set(deviceData)
+                .get();
+}
 }

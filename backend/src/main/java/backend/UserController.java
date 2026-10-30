@@ -1,6 +1,6 @@
-// Context: This class is a Spring REST controller that provides an API endpoint for retrieving the Firestore user document of the currently authenticated Firebase user. It verifies the Firebase ID token sent in the Authorization header and uses the Firebase UID to look up the corresponding user document in Firestore. 
-// Summary: This class defines a REST API endpoint that retrieves the Firestore user document for the authenticated Firebase user by verifying the ID token and using the UID to query Firestore. 
-// Code help from Claude 
+// Context: This class is a Spring REST controller that provides an API endpoint for retrieving the Firestore user document of the currently authenticated Firebase user. It verifies the Firebase ID token sent in the Authorization header and uses the Firebase UID to look up the corresponding user document in Firestore.
+// Summary: This class defines a REST API endpoint that retrieves the Firestore user document for the authenticated Firebase user by verifying the ID token and using the UID to query Firestore.
+// Code help from Claude
 
 package backend;
 
@@ -121,7 +121,7 @@ public class UserController {
 
         try {
 
-            
+
             DocumentSnapshot snapshot = firestoreService.getUser(uid);
 
             if (!snapshot.exists()) {
@@ -226,6 +226,147 @@ public class UserController {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not delete user"
+            );
+        }
+    }
+
+    // Retrieves notification settings for the authenticated user.
+    @GetMapping("/me/notification-settings")
+    public Map<String, Object> getNotificationSettings(
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader
+    ) {
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+            return firestoreService.getNotificationSettings(uid);
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not retrieve notification settings"
+            );
+        }
+    }
+
+        // Updates notification settings for the authenticated user.
+    @PutMapping("/me/notification-settings")
+    public Map<String, Object> updateNotificationSettings(
+            @RequestHeader(value = "Authorization", required = false)
+            String authorizationHeader,
+            @RequestBody Map<String, Object> requestBody
+    ) {
+        String uid = verifyToken(authorizationHeader);
+
+        try {
+            // Validate the settings before saving them.
+           if (!(requestBody.get("enabled") instanceof Boolean)
+                || !(requestBody.get("notifyFor") instanceof String)
+                || !(requestBody.get("channels") instanceof Map<?, ?>)
+                || !(requestBody.get("locations") instanceof Map<?, ?>)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid notification settings"
+                );
+            }
+
+            Map<?, ?> channels = (Map<?, ?>) requestBody.get("channels");
+            Map<?, ?> locations = (Map<?, ?>) requestBody.get("locations");
+
+            if (!(channels.get("push") instanceof Boolean)
+                    || !(channels.get("email") instanceof Boolean)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid notification channels"
+                );
+            }
+
+            for (Map.Entry<?, ?> entry : locations.entrySet()) {
+                if (!(entry.getKey() instanceof String)
+                        || !(entry.getValue() instanceof Boolean)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Invalid location notification settings"
+                    );
+                }
+            }
+
+           String notifyFor = (String) requestBody.get("notifyFor");
+
+// Check that the alert level matches the frontend's supported values.
+            if (!notifyFor.equals("act")
+                    && !notifyFor.equals("prepare")
+                    && !notifyFor.equals("aware")) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Unsupported notification alert level"
+                );
+            }
+            firestoreService.updateNotificationSettings(uid, requestBody);
+
+            return Map.of(
+                    "updated", true,
+                    "message", "Notification settings updated successfully"
+            );
+
+        } catch (ResponseStatusException exception) {
+            throw exception;
+
+        } catch (Exception exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not update notification settings"
+            );
+        }
+    }
+
+    //Register an android device to receivce FCM push notifications.
+    @PostMapping("/me/device-token")
+    public Map<String, Object> registerDevice(
+        @RequestHeader(value = "Authorization", required = false)
+        String authorizationHeader,
+        @RequestBody Map<String, Object> requestBody
+    ){
+        String uid = verifyToken(authorizationHeader);
+
+        try{
+            //Get device information sent by react native
+            Object deviceIdValue = requestBody.get("deviceId");
+            Object fcmTokenValue = requestBody.get("fcmToken");
+
+            //validate the rquest body
+            if(!(deviceIdValue instanceof String) || !(fcmTokenValue instanceof String)) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Device ID and FCM token are required"
+                );
+            }
+
+            String deviceId = ((String) deviceIdValue).trim();
+            String fcmToken = ((String) fcmTokenValue).trim();
+
+            if(deviceId.isEmpty() || fcmToken.isEmpty() || deviceId.contains("/") || deviceId.equals(".") || deviceId.equals("..")) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid device ID or FCM token"
+                );
+            }
+            //save the device registration in firebase
+            firestoreService.registerDevice(uid, deviceId, fcmToken);
+
+            // return a success response
+            return Map.of("registered",true,"message","Device registered successfully");
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (Exception exception){
+            throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Could not register device"
             );
         }
     }
