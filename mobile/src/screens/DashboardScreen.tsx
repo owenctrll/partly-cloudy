@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { LocationCard } from '../components/LocationCard';
-import { AlertSummaryBanner } from '../components/AlertSummaryBanner';
+import { LocationCard, RowPosition } from '../components/LocationCard';
+import { AlertEntry, AlertsNowPanel } from '../components/AlertsNowPanel';
+import { CurrentLocationCard } from '../components/CurrentLocationCard';
 import { SideMenu } from '../components/SideMenu';
-import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
-import { severityRank } from '../utils/severity';
+import { radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/ThemeContext';
+import { SkyBackdrop } from '../components/SkyBackdrop';
+import { dashboardTint } from '../utils/skyTint';
+import { compareAlerts } from '../utils/alertLevel';
 import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
+import { useCurrentLocation } from '../locations/useCurrentLocation';
+import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 
@@ -20,13 +25,19 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 // Alerts and weather are live from NWS via the backend (services/weather.ts),
 // loaded once saved locations arrive and on pull-to-refresh. Saved
 // locations come from GET /api/locations (locations/LocationsContext.tsx)
-// and reload on pull-to-refresh too.
+// and reload on pull-to-refresh too. The current-location card at the top
+// follows the phone's location (locations/useCurrentLocation.ts) and can be
+// turned off in Settings.
+//
+// Alerts come first: the Alerts now panel lists every active alert across
+// the saved places and the current location, most urgent first. Then the
+// current-location card, then Favorites (saved on the phone,
+// settings/DashboardSettingsContext.tsx) and everything else; in each group,
+// locations with alerts lead.
 
 type DashboardNavProp = NativeStackNavigationProp<RootStackParamList, 'Dashboard'>;
 
 export function DashboardScreen() {
-  const { scheme, toggleScheme } = useTheme();
-  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<DashboardNavProp>();
   const {
     locations,
@@ -34,9 +45,12 @@ export function DashboardScreen() {
     loadFailed: locationsFailed,
     reload: reloadLocations,
   } = useLocations();
+  const { state: current, refresh: refreshCurrent, requestPermission } = useCurrentLocation();
+  const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [failedCount, setFailedCount] = useState(0);
+  const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [weather, setWeather] = useState<Record<string, LocationWeather>>({});
   const [weatherFailedCount, setWeatherFailedCount] = useState(0);
   const [weatherLoading, setWeatherLoading] = useState(true);
@@ -46,6 +60,7 @@ export function DashboardScreen() {
     const result = await fetchTopAlerts(locations);
     setAlerts(result.alerts);
     setFailedCount(result.failedCount);
+    setAlertsLoaded(true);
   }, [locations]);
 
   const loadWeather = useCallback(async () => {
@@ -64,42 +79,125 @@ export function DashboardScreen() {
   const handleRefresh = async () => {
     setRefreshing(true);
     // If the saved list changed, the effect above refetches for the new one.
-    await Promise.all([reloadLocations(), loadAlerts(), loadWeather()]);
+    await Promise.all([reloadLocations(), loadAlerts(), loadWeather(), refreshCurrent()]);
     setRefreshing(false);
   };
 
-  const sortedLocations = useMemo(() => {
-    return [...locations].sort((a, b) => {
-      const rankA = severityRank(alerts[a.id]?.severity);
-      const rankB = severityRank(alerts[b.id]?.severity);
-      return rankA - rankB;
+  const { favorites, others } = useMemo(() => {
+    // Places with alerts first, most urgent first; the rest keep their order.
+    const byUrgency = [...locations].sort((a, b) => {
+      const alertA = alerts[a.id], alertB = alerts[b.id];
+      if (alertA && alertB) return compareAlerts(alertA, alertB);
+      return alertA ? -1 : alertB ? 1 : 0;
     });
-  }, [locations, alerts]);
+    return {
+      favorites: byUrgency.filter(loc => favoriteIds.includes(loc.id)),
+      others: byUrgency.filter(loc => !favoriteIds.includes(loc.id)),
+    };
+  }, [locations, alerts, favoriteIds]);
 
-  const topAlertEntry = useMemo(() => {
-    const withAlerts = sortedLocations.filter(loc => alerts[loc.id]);
-    if (withAlerts.length === 0) return null;
-    const topLocation = withAlerts[0]; // sortedLocations is already severity-sorted
-    return { location: topLocation, alert: alerts[topLocation.id], count: withAlerts.length };
-  }, [sortedLocations, alerts]);
+  // The dashboard takes its tint from the current location's sky, or from
+  // the first place in the list when there's no current location.
+  const tint = dashboardTint(
+    current.status === 'ready' ? current.weather.snapshot.condition : current.status === 'loading' ? 'loading' : undefined,
+    [...favorites, ...others].map(loc => weather[loc.id]?.snapshot.condition),
+  );
+  useClaimScreenTint(tint);
+  const styles = useThemedStyles(makeStyles, tint);
+
+  // Group labels only once there's something to separate.
+  const sections = useMemo(
+    () =>
+      // No sections at all when there are no locations, so the list's empty
+      // message shows.
+      locations.length === 0
+        ? []
+        : favorites.length === 0
+        ? [{ title: '', data: others }]
+        : [
+            { title: 'Favorites', data: favorites },
+            ...(others.length > 0 ? [{ title: 'Other locations', data: others }] : []),
+          ],
+    [locations, favorites, others],
+  );
 
   const openDetail = (location: SavedLocation) =>
     navigation.navigate('LocationDetail', { location, alert: alerts[location.id], weather: weather[location.id] });
 
-  const handleAddLocationPress = () => navigation.navigate('AddLocation');
+  const openCurrentDetail = () => {
+    if (current.status !== 'ready') return;
+    navigation.navigate('LocationDetail', {
+      location: current.location,
+      alert: current.alert,
+      weather: current.weather,
+      isCurrentLocation: true,
+    });
+  };
+
+  const handleAddLocationPress = () => navigation.navigate('AddLocation', { tint });
+
+  // Every place's alert for the panel. The current location is often one of
+  // the saved places too; then it's listed once, as "your location".
+  const placeName = (loc: SavedLocation) => (loc.state ? `${loc.city}, ${loc.state}` : loc.city);
+  const currentName = current.status === 'ready' ? placeName(current.location) : null;
+  const currentIsSaved = currentName !== null && locations.some(loc => placeName(loc) === currentName);
+  const alertEntries: AlertEntry[] = locations
+    .filter(loc => alerts[loc.id])
+    .map(loc => ({
+      key: loc.id,
+      place: placeName(loc),
+      isCurrentLocation: placeName(loc) === currentName,
+      alert: alerts[loc.id],
+      onPress: () => openDetail(loc),
+    }));
+  // Matching by name isn't matching by place: the phone can be inside a
+  // warning that doesn't reach the saved point with the same name, so the
+  // current location's alert is added unless it's that same alert.
+  if (current.status === 'ready' && current.alert && !alertEntries.some(entry => entry.alert.id === current.alert?.id)) {
+    alertEntries.push({
+      key: 'current-location',
+      place: placeName(current.location),
+      isCurrentLocation: true,
+      alert: current.alert,
+      onPress: openCurrentDetail,
+    });
+  }
+  const currentCounted = current.status === 'ready' && !currentIsSaved;
+  const placeCount = locations.length + (currentCounted ? 1 : 0);
+  // A current location whose alert check failed counts as a place that
+  // couldn't be checked, never as one with no alerts.
+  const alertsFailedCount = failedCount + (currentCounted && current.alertsFailed ? 1 : 0);
+  const alertsStatus = !alertsLoaded
+    ? 'loading'
+    : placeCount > 0 && alertsFailedCount === placeCount
+    ? 'failed'
+    : 'ready';
+
+  // Alert failures show in the Alerts now panel instead, where they can't be
+  // mistaken for "no alerts".
+  const errorMessages = [
+    locationsFailed && 'Couldn’t load your saved locations. Pull down to retry.',
+    weatherFailedCount > 0 &&
+      (weatherFailedCount === locations.length
+        ? 'Couldn’t load weather. Pull down to retry.'
+        : `Couldn’t load weather for ${weatherFailedCount} location${weatherFailedCount === 1 ? '' : 's'}. Pull down to retry.`),
+  ].filter((message): message is string => Boolean(message));
 
   return (
+    <SkyTintProvider tint={tint}>
+    <View style={styles.screen}>
+    <SkyBackdrop />
     <View style={styles.container}>
       <SideMenu
         visible={menuOpen}
         onClose={() => setMenuOpen(false)}
-        onOpenSettings={() => navigation.navigate('Settings')}
+        onOpenSettings={() => navigation.navigate('Settings', { tint })}
       />
 
       <View style={styles.headerRow}>
         <Pressable
           onPress={() => setMenuOpen(true)}
-          style={({ pressed }) => [styles.menuButton, pressed && styles.themeTogglePressed]}
+          style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Open menu"
           hitSlop={8}
@@ -110,84 +208,81 @@ export function DashboardScreen() {
         </Pressable>
         <Text style={styles.title}>Your Locations</Text>
         <Pressable
-          onPress={toggleScheme}
-          style={({ pressed }) => [styles.themeToggle, pressed && styles.themeTogglePressed]}
+          onPress={handleAddLocationPress}
+          style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`Switch to ${scheme === 'dark' ? 'light' : 'dark'} mode`}
+          accessibilityLabel="Add a location"
+          hitSlop={10}
         >
-          <Text style={styles.themeToggleText}>{scheme === 'dark' ? '☾ Dark' : '☀\uFE0E Light'}</Text>
+          {/* A plus drawn from two bars, matching the menu icon. */}
+          <View style={styles.plusBar} />
+          <View style={[styles.plusBar, styles.plusBarVertical]} />
         </Pressable>
       </View>
-      <AlertSummaryBanner
-        topAlert={topAlertEntry?.alert}
-        topLocation={topAlertEntry?.location}
-        alertCount={topAlertEntry?.count ?? 0}
-        onPress={openDetail}
-      />
 
-      {locationsFailed && (
-        <Text style={styles.alertLoadError}>
-          Couldn’t load your saved locations. Pull down to retry.
-        </Text>
-      )}
-
-      {failedCount > 0 && (
-        <Text style={styles.alertLoadError}>
-          {failedCount === locations.length
-            ? 'Couldn’t load alerts. Pull down to retry.'
-            : `Couldn’t load alerts for ${failedCount} location${failedCount === 1 ? '' : 's'}. Pull down to retry.`}
-        </Text>
-      )}
-
-      {weatherFailedCount > 0 && (
-        <Text style={styles.alertLoadError}>
-          {weatherFailedCount === locations.length
-            ? 'Couldn’t load weather. Pull down to retry.'
-            : `Couldn’t load weather for ${weatherFailedCount} location${weatherFailedCount === 1 ? '' : 's'}. Pull down to retry.`}
-        </Text>
-      )}
-
-      <Pressable
-        onPress={handleAddLocationPress}
-        style={({ pressed }) => [styles.searchPlaceholder, pressed && styles.themeTogglePressed]}
-        accessibilityRole="button"
-        accessibilityLabel="Search a US city to add"
-      >
-        <Text style={styles.searchPlaceholderText}>Search a US city to add</Text>
-        <Text style={styles.searchAddText}>+ Add</Text>
-      </Pressable>
-
-      <FlatList
-        style={styles.list}
-        data={sortedLocations}
+      <SectionList
+        sections={sections}
         keyExtractor={item => item.id}
         refreshing={refreshing}
         onRefresh={handleRefresh}
+        stickySectionHeadersEnabled={false}
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <>
+            <AlertsNowPanel
+              entries={alertEntries}
+              status={alertsStatus}
+              placeCount={placeCount}
+              failedCount={alertsFailedCount}
+            />
+
+            <CurrentLocationCard
+              state={current}
+              onPress={openCurrentDetail}
+              onRetry={refreshCurrent}
+              onAllow={requestPermission}
+              onHide={() => setShowCurrentLocation(false)}
+            />
+
+            {errorMessages.map(message => (
+              <Text key={message} style={styles.loadError}>{message}</Text>
+            ))}
+          </>
+        }
+        renderSectionHeader={({ section }) =>
+          section.title ? <Text style={styles.sectionLabel} accessibilityRole="header">{section.title}</Text> : null
+        }
         ListEmptyComponent={
           locationsLoading ? (
             <Text style={styles.emptyText}>Loading your locations…</Text>
           ) : locationsFailed ? undefined : (
-            <Text style={styles.emptyText}>
-              No saved locations yet — search above to add one.
-            </Text>
+            <Text style={styles.emptyText}>No saved locations yet. Tap + to add one.</Text>
           )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index, section }) => (
           <LocationCard
+            position={rowPosition(index, section.data.length)}
             location={item}
             snapshot={weather[item.id]?.snapshot}
             weatherLoading={weatherLoading}
             activeAlert={alerts[item.id]}
+            isFavorite={isFavorite(item.id)}
             onPress={() => openDetail(item)}
           />
         )}
       />
     </View>
+    </View>
+    </SkyTintProvider>
   );
 }
 
+const rowPosition = (index: number, count: number): RowPosition =>
+  count === 1 ? 'only' : index === 0 ? 'first' : index === count - 1 ? 'last' : 'middle';
+
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: spacing.md },
+  screen: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -197,37 +292,22 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   menuButton: { width: 28, gap: 5, paddingVertical: spacing.xs, marginRight: spacing.sm },
   menuBar: { height: 2, borderRadius: radius.pill, backgroundColor: colors.text },
   title: { ...typography.h1, color: colors.text, flex: 1 },
-  themeToggle: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-  },
-  themeTogglePressed: { opacity: 0.7 },
-  themeToggleText: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.text },
-  alertLoadError: {
+  addButton: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', marginLeft: spacing.sm },
+  plusBar: { position: 'absolute', width: 22, height: 2, borderRadius: radius.pill, backgroundColor: colors.text },
+  plusBarVertical: { transform: [{ rotate: '90deg' }] },
+  pressed: { opacity: 0.7 },
+  listContent: { paddingTop: spacing.xs, paddingBottom: spacing.lg },
+  loadError: {
     ...typography.caption,
     color: colors.severity.severe,
     marginBottom: spacing.sm,
   },
-  // Looks like the search field on the Add Location screen it opens.
-  searchPlaceholder: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    marginBottom: spacing.md,
+  sectionLabel: {
+    ...typography.heading,
+    color: colors.accentLarge,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
-  searchPlaceholderText: { ...typography.body, color: colors.textMuted },
-  searchAddText: { ...typography.caption, fontFamily: fonts.bold, color: colors.accent },
-  list: { marginTop: spacing.xs },
   emptyText: {
     ...typography.body,
     color: colors.textMuted,

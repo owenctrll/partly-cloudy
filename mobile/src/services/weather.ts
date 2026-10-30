@@ -9,9 +9,9 @@ import {
   WeatherAlert,
   WeatherCondition,
 } from '../types';
-import { severityRank } from '../utils/severity';
 import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
+import { compareAlerts } from '../utils/alertLevel';
 
 // Live NWS data via the backend: alerts from GET /api/weather/alerts and
 // /alerts/history (backend/.../controller/AlertController.java) and current conditions +
@@ -56,10 +56,11 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
     ...(raw.instruction ? { instruction: cleanInstruction(raw.instruction) } : {}),
     effective: raw.effective ?? '',
     expires: raw.expires ?? '',
+    ends: raw.ends ?? undefined,
   };
 }
 
-/** All active alerts for a location, most severe first. */
+/** All active alerts for a location, most urgent first (see compareAlerts). */
 export async function fetchActiveAlerts(location: SavedLocation): Promise<WeatherAlert[]> {
   const url = `${BASE_URL}/api/weather/alerts?lat=${location.latitude}&lon=${location.longitude}`;
   const response = await fetch(url);
@@ -69,15 +70,8 @@ export async function fetchActiveAlerts(location: SavedLocation): Promise<Weathe
   const data: BackendAlert[] = await response.json();
   return data
     .map((raw, i) => toAlert(raw, location.id, i))
-    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
+    .sort(compareAlerts);
 }
-
-const formatEnded = (iso: string) => {
-  const date = new Date(iso);
-  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return `${day} — ${time}`;
-};
 
 /**
  * Alerts for a location that ended in about the last 7 days (all NWS keeps),
@@ -99,7 +93,8 @@ export async function fetchAlertHistory(location: SavedLocation): Promise<AlertH
       id: raw.id ?? `${location.id}-history-${i}`,
       headline: raw.event ?? raw.headline ?? 'Weather alert',
       severity: toSeverity(raw.severity),
-      dateRangeLabel: ended ? `${cancelled ? 'Cancelled' : 'Ended'} ${formatEnded(ended)}` : '',
+      startedAt: raw.effective ?? undefined,
+      endedAt: ended ?? undefined,
       cancelled,
     };
   });
@@ -179,25 +174,29 @@ const NO_VALUE = '—';
 // the icon shows the likely sky — otherwise a mostly clear hour shows rain.
 const MIN_PRECIP_CHANCE = 30;
 
-type Sky = 'clear' | 'partly-cloudy' | 'cloudy' | 'overcast' | 'fog';
-type Precip = 'thunderstorms' | 'snow' | 'rain';
+type Sky = 'clear' | 'partly-cloudy' | 'cloudy' | 'overcast' | 'fog' | 'haze' | 'smoke';
+type Precip = 'thunderstorms' | 'sleet' | 'snow' | 'rain';
 
 // NWS icon codes (https://api.weather.gov/icons), grouped by what they show.
+// NWS has no drizzle or hail codes; those come from the text.
 const NWS_SKY: Record<string, Sky> = {
   skc: 'clear', few: 'clear', hot: 'clear', cold: 'clear', wind_skc: 'clear', wind_few: 'clear',
   sct: 'partly-cloudy', wind_sct: 'partly-cloudy',
   bkn: 'cloudy', wind_bkn: 'cloudy',
   ovc: 'overcast', wind_ovc: 'overcast',
-  fog: 'fog', haze: 'fog', smoke: 'fog', dust: 'fog',
+  fog: 'fog', haze: 'haze', dust: 'haze', smoke: 'smoke',
 };
+// Sleet stands in for any wintry mix: ice pellets, freezing rain, and rain
+// with snow.
 const NWS_PRECIP: Record<string, Precip> = {
   tsra: 'thunderstorms', tsra_sct: 'thunderstorms', tsra_hi: 'thunderstorms',
   tornado: 'thunderstorms', hurricane: 'thunderstorms', tropical_storm: 'thunderstorms',
-  snow: 'snow', blizzard: 'snow', sleet: 'snow', fzra: 'snow',
-  rain_snow: 'snow', rain_sleet: 'snow', snow_sleet: 'snow', rain_fzra: 'snow', snow_fzra: 'snow',
+  sleet: 'sleet', fzra: 'sleet',
+  rain_snow: 'sleet', rain_sleet: 'sleet', snow_sleet: 'sleet', rain_fzra: 'sleet', snow_fzra: 'sleet',
+  snow: 'snow', blizzard: 'snow',
   rain: 'rain', rain_showers: 'rain', rain_showers_hi: 'rain',
 };
-const PRECIP_RANK: Precip[] = ['thunderstorms', 'snow', 'rain'];
+const PRECIP_RANK: Precip[] = ['thunderstorms', 'sleet', 'snow', 'rain'];
 
 function withTimeOfDay(sky: Sky, isDaytime: boolean): WeatherCondition {
   if (sky === 'clear' || sky === 'partly-cloudy') return `${sky}-${isDaytime ? 'day' : 'night'}`;
@@ -236,10 +235,15 @@ export function conditionFromText(
   const text = description?.toLowerCase() ?? '';
   if (precipitationChance === null || precipitationChance >= MIN_PRECIP_CHANCE) {
     if (/thunder|t-storm/.test(text)) return 'thunderstorms';
-    if (/snow|sleet|flurr|ice|freezing|blizzard/.test(text)) return 'snow';
-    if (/rain|shower|drizzle/.test(text)) return 'rain';
+    if (text.includes('hail')) return 'hail';
+    if (/sleet|freezing|ice pellets|wintry mix|rain and snow|snow and rain/.test(text)) return 'sleet';
+    if (/snow|flurr|ice|blizzard/.test(text)) return 'snow';
+    if (/rain|shower/.test(text)) return 'rain';
+    if (text.includes('drizzle')) return 'drizzle';
   }
-  if (/fog|mist|haze|smoke|dust/.test(text)) return 'fog';
+  if (text.includes('smoke')) return 'smoke';
+  if (/haze|dust/.test(text)) return 'haze';
+  if (/fog|mist/.test(text)) return 'fog';
   if (text.includes('overcast')) return 'overcast';
   if (/partly|mostly sunny|mostly clear/.test(text)) return withTimeOfDay('partly-cloudy', isDaytime);
   if (text.includes('cloudy')) return 'cloudy';
@@ -273,10 +277,12 @@ export function isDaytimeAt(at: string | null, sunrise: string | null, sunset: s
 }
 
 function periodCondition(period: BackendForecastPeriod): WeatherCondition {
-  return (
-    conditionFromNwsIcon(period.icon) ??
-    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance)
-  );
+  const fromText = () =>
+    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance);
+  const fromIcon = conditionFromNwsIcon(period.icon);
+  // NWS draws drizzle with its rain icon; only the text says which.
+  if (fromIcon === 'rain' && fromText() === 'drizzle') return 'drizzle';
+  return fromIcon ?? fromText();
 }
 
 function toCompass(degrees: number | null): string {
@@ -301,7 +307,22 @@ function formatHourLabel(iso: string | null): string {
   const clock = localClock(iso);
   if (!clock) return NO_VALUE;
   const { h, suffix } = to12Hour(clock.hour);
-  return `${h}${suffix}`;
+  return `${h} ${suffix}`;
+}
+
+// "9 PM", for an hour written out in words.
+function formatHourWords(iso: string | null): string {
+  const clock = localClock(iso);
+  if (!clock) return NO_VALUE;
+  const { h, suffix } = to12Hour(clock.hour);
+  return `${h} ${suffix}`;
+}
+
+// NWS short forecasts are in title case ("Chance Showers And
+// Thunderstorms"); the app shows them in sentence case.
+function sentenceCase(text: string): string {
+  const lower = text.trim().toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
 function formatClockTime(iso: string | null): string {
@@ -356,39 +377,42 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
   const windSpeedMph = current?.windSpeed ?? nextHour?.windSpeed ?? null;
   const precipitationChance = current?.precipitationChance ?? nextHour?.precipitationChance ?? 0;
 
-  const stats: ConditionStat[] = [
-    { label: 'Wind', value: formatWind(windSpeedMph, windDirection) },
-    { label: 'Precip. chance', value: `${Math.round(precipitationChance)}%` },
-    // The detail screen shows these in pairs (2 columns); keep Sunrise and
-    // Sunset on the same row.
-    { label: 'Humidity', value: current?.humidity != null ? `${Math.round(current.humidity)}%` : NO_VALUE },
-    { label: 'Dew point', value: current?.dewPoint != null ? `${Math.round(current.dewPoint)}°F` : NO_VALUE },
-    { label: 'Sunrise', value: formatClockTime(raw.sunrise) },
-    { label: 'Sunset', value: formatClockTime(raw.sunset) },
-    { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE },
-  ].filter(stat => stat.value !== NO_VALUE); // a tile with just "—" isn't worth showing
+  const allStats: ConditionStat[] = [
+    { label: 'Wind', value: formatWind(windSpeedMph, windDirection), icon: 'wind' },
+    { label: 'Precip. chance', value: `${Math.round(precipitationChance)}%`, icon: 'raindrop' },
+    { label: 'Humidity', value: current?.humidity != null ? `${Math.round(current.humidity)}%` : NO_VALUE, icon: 'humidity' },
+    { label: 'Dew point', value: current?.dewPoint != null ? `${Math.round(current.dewPoint)}°F` : NO_VALUE, icon: 'thermometer-raindrop' },
+    { label: 'Sunrise', value: formatClockTime(raw.sunrise), icon: 'sunrise' },
+    { label: 'Sunset', value: formatClockTime(raw.sunset), icon: 'sunset' },
+    { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE, icon: 'barometer' },
+  ];
+  // A detail with just "—" isn't worth showing; WeatherDetailsCard lays out
+  // whichever are left.
+  const stats = allStats.filter(stat => stat.value !== NO_VALUE);
 
-  // If a missing stat above them pushed Sunrise into the right column, move
-  // the stat before Sunrise to after Sunset so the pair shares a row again.
-  const sunrise = stats.findIndex(stat => stat.label === 'Sunrise');
-  if (sunrise % 2 === 1 && stats[sunrise + 1]?.label === 'Sunset') {
-    stats.splice(sunrise + 1, 0, ...stats.splice(sunrise - 1, 1));
-  }
-
-  const hourly: HourlyForecast[] = hourlyRaw
-    .filter(period => period.temperature !== null)
-    .map((period, i) => ({
+  const hourlyPeriods = hourlyRaw.filter(period => period.temperature !== null);
+  // NWS times are written in the location's own offset, so the date at the
+  // start of the string is the location's date.
+  const firstDate = hourlyPeriods[0]?.startTime?.slice(0, 10);
+  const hourly: HourlyForecast[] = hourlyPeriods.map((period, i) => {
+    const isDaytime = isDaytimeAt(period.startTime, raw.sunrise, raw.sunset);
+    const day = period.startTime?.slice(0, 10) !== firstDate ? 'Tomorrow' : isDaytime ? 'Today' : 'Tonight';
+    return {
       label: i === 0 ? 'Now' : formatHourLabel(period.startTime),
+      when: i === 0 ? 'Now' : `${day}, ${formatHourWords(period.startTime)}`,
+      isDaytime,
       // 'Now' matches the hero (the station reading) where it has one.
       temperatureF: Math.round(i === 0 ? temperatureF : period.temperature!),
       precipitationChance: Math.round(period.precipitationChance ?? 0),
       condition: i === 0 ? currentCondition : periodCondition(period),
-    }));
+    };
+  });
 
   const daily: DailyForecast[] = dailyRaw
     .filter(period => period.temperature !== null || period.lowTemperature !== null)
     .map(period => ({
       label: formatDayLabel(period),
+      shortForecast: sentenceCase(period.description ?? ''),
       ...(period.temperature !== null ? { highF: Math.round(period.temperature) } : {}),
       ...(period.lowTemperature !== null ? { lowF: Math.round(period.lowTemperature) } : {}),
       precipitationChance: Math.round(period.precipitationChance ?? 0),

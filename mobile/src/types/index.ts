@@ -1,3 +1,5 @@
+import type { AlertLevel } from '../utils/alertLevel';
+
 // Domain types derived from SRS §3.1. Shapes are my best guess pending
 // confirmation against whatever the Spring Boot backend actually returns.
 
@@ -33,7 +35,9 @@ export type AlertSeverity = 'extreme' | 'severe' | 'moderate' | 'minor';
 // (settings/NotificationSettingsContext.tsx) — no backend endpoint yet.
 export interface NotificationSettings {
   enabled: boolean; // master switch; off means nothing below applies
-  minimumSeverity: AlertSeverity; // notify at this severity and above
+  // The least urgent alert level to notify for, e.g. 'prepare' means
+  // warnings and watches but not advisories.
+  notifyFor: AlertLevel;
   channels: Record<NotificationChannel, boolean>;
   // Per-location choices keyed by SavedLocation.id. A location with no
   // entry falls back to its own notificationsEnabled.
@@ -57,7 +61,11 @@ export interface WeatherAlert {
   sections: AlertSection[];
   instruction?: string; // NWS "what to do", when the alert has one
   effective: string;
+  // When this message expires, often because an update is due. Not when
+  // the hazard ends; use alertEnds() for that.
   expires: string;
+  // When the hazard ends, when the NWS gives one.
+  ends?: string;
 }
 
 // Named after the Meteocons icon files (src/assets/meteocons), so a
@@ -69,13 +77,41 @@ export type WeatherCondition =
   | 'partly-cloudy-night'
   | 'cloudy'
   | 'overcast'
+  | 'drizzle'
   | 'rain'
   | 'thunderstorms'
+  | 'hail'
+  | 'sleet'
   | 'snow'
-  | 'fog';
+  | 'fog'
+  | 'haze'
+  | 'smoke';
+
+// The detail screen's stat tiles, also named after their Meteocons icons.
+export type StatIcon =
+  | 'wind'
+  | 'raindrop'
+  | 'humidity'
+  | 'thermometer-raindrop'
+  | 'sunrise'
+  | 'sunset'
+  | 'barometer'
+  // Arrows pointing the way the wind blows (wind-direction-n points north).
+  | 'wind-direction-n'
+  | 'wind-direction-ne'
+  | 'wind-direction-e'
+  | 'wind-direction-se'
+  | 'wind-direction-s'
+  | 'wind-direction-sw'
+  | 'wind-direction-w'
+  | 'wind-direction-nw';
 
 export interface HourlyForecast {
   label: string; // e.g. 'Now', '3PM'
+  // The hour in words, with which day it falls on, since the 24 hours cross
+  // midnight: 'Now', 'Today, 3 PM', 'Tonight, 9 PM', 'Tomorrow, 2 AM'.
+  when: string;
+  isDaytime: boolean; // between sunrise and sunset at the location
   temperatureF: number;
   precipitationChance: number;
   condition: WeatherCondition;
@@ -83,6 +119,7 @@ export interface HourlyForecast {
 
 export interface DailyForecast {
   label: string; // e.g. 'Today', 'Tue'
+  shortForecast: string; // the NWS's few words, in sentence case: 'Partly sunny'
   highF?: number; // missing on an evening "Tonight" card, which has only a low
   lowF?: number;
   precipitationChance: number;
@@ -92,13 +129,15 @@ export interface DailyForecast {
 export interface ConditionStat {
   label: string; // e.g. 'Humidity', 'Dew point'
   value: string; // pre-formatted display string, e.g. '64%'
+  icon: StatIcon;
 }
 
 export interface AlertHistoryEntry {
   id: string;
   headline: string;
   severity: AlertSeverity;
-  dateRangeLabel: string; // pre-formatted, e.g. 'Ended Oct 16 — 7:00 PM'
+  startedAt?: string; // when it took effect
+  endedAt?: string; // when it ended, or for a cancelled one, when it was cancelled
   cancelled: boolean; // NWS cancelled it before its planned end
 }
 
@@ -109,4 +148,19 @@ export interface LocationWeather {
   stats: ConditionStat[];
   hourly: HourlyForecast[];
   daily: DailyForecast[];
+}
+
+// The Forecaster's Take: Gemini's plain-language summary of the NWS Area
+// Forecast Discussion for the location's forecast office. Planned to come
+// from GET /api/weather/discussion?lat=&lon= (not built yet).
+export type ForecastConfidence = 'high' | 'medium' | 'low';
+
+export interface ForecastersTake {
+  headline: string;
+  confidence: ForecastConfidence;
+  confidenceReason: string; // why the forecasters are that sure, e.g. 'Models agree on the timing'
+  keyPoints: string[]; // 2–4
+  whatCouldChange: string;
+  office: string; // the forecast office, e.g. 'Norman, OK'
+  issuedAt: string; // ISO time NWS issued the discussion
 }

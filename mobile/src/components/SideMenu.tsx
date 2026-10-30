@@ -3,12 +3,16 @@ import { Alert, Animated, Modal, Pressable, StyleSheet, Text, View, useWindowDim
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from './Chevron';
+import { WeatherIcon } from './WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { getCurrentUser, signOut } from '../services/auth';
 
 // Slide-in menu opened from the dashboard header. Built on Modal + Animated
 // rather than @react-navigation/drawer so it doesn't need gesture-handler /
 // reanimated (native deps + rebuild) for three rows of content.
+//
+// It opens over the dashboard and inside its sky tint, so its colors match
+// the screen behind it. The brand mark is the login screen's, held still.
 
 interface Props {
   visible: boolean;
@@ -19,7 +23,7 @@ interface Props {
 const ANIMATION_MS = 220;
 
 export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
-  const { colors } = useTheme();
+  const { colors, tint } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -84,10 +88,15 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
         ]}
         accessibilityViewIsModal
       >
-        <Text style={styles.appName}>Partly Cloudy</Text>
+        <View style={styles.brand}>
+          <View accessible={false} importantForAccessibility="no-hide-descendants">
+            <WeatherIcon condition={tint === 'night' ? 'partly-cloudy-night' : 'partly-cloudy-day'} size={40} />
+          </View>
+          <Text style={styles.appName} accessibilityRole="header">Partly Cloudy</Text>
+        </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>SIGNED IN AS</Text>
+          <Text style={styles.sectionLabel}>Signed in as</Text>
           {!!user?.displayName && <Text style={styles.userName}>{user.displayName}</Text>}
           <Text style={styles.userEmail} numberOfLines={1}>
             {user?.email ?? 'Unknown account'}
@@ -105,6 +114,8 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
           <Text style={styles.menuRowText}>Settings</Text>
           <Chevron direction="right" color={colors.textMuted} size={8} />
         </Pressable>
+
+        <Text style={styles.credit}>Forecasts and alerts from the National Weather Service.</Text>
 
         <Pressable
           onPress={handleSignOut}
@@ -131,10 +142,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
     gap: spacing.lg,
   },
-  appName: { ...typography.h2, color: colors.text },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // The wide face of the big temperatures, as on the login screen.
+  appName: { ...typography.h2, fontFamily: fonts.temperature, fontSize: 20, letterSpacing: -0.3, color: colors.text },
   section: { gap: spacing.xs },
   sectionLabel: { ...typography.label, color: colors.textMuted },
-  userName: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+  userName: { ...typography.h2, fontSize: 17, color: colors.text },
   userEmail: { ...typography.body, color: colors.textMuted },
   menuRow: {
     flexDirection: 'row',
@@ -145,15 +158,17 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    paddingVertical: 14,
+    minHeight: 52,
   },
   menuRowText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+  // Pushes the credit and Sign out to the bottom of the panel.
+  credit: { ...typography.caption, color: colors.textMuted, marginTop: 'auto', marginBottom: -spacing.sm },
   signOutButton: {
-    marginTop: 'auto',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: colors.severity.extreme,
-    borderRadius: radius.sm,
-    paddingVertical: 12,
+    borderRadius: radius.md,
+    minHeight: 48,
+    justifyContent: 'center',
     alignItems: 'center',
   },
   pressed: { opacity: 0.7 },
