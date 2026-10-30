@@ -1,4 +1,4 @@
-import { labelBelow, runs, tempLabelHours } from '../src/utils/graphLabels';
+import { labelBelow, rainLabelHours, runs, tempLabelHours } from '../src/utils/graphLabels';
 
 describe('tempLabelHours', () => {
   test('labels every third hour when the high and low already fall on one', () => {
@@ -49,5 +49,28 @@ describe('runs', () => {
   test('handles none and all', () => {
     expect(runs([false, false])).toEqual([]);
     expect(runs([true, true, true])).toEqual([[0, 2]]);
+  });
+});
+
+describe('rainLabelHours', () => {
+  test('labels the peak of each rainy stretch', () => {
+    expect(rainLabelHours([10, 40, 70, 30, 10, 50, 20], 20)).toEqual([2, 5]);
+  });
+
+  test('labels the last hour of a flat peak', () => {
+    expect(rainLabelHours([30, 60, 60, 60, 20], 20)).toEqual([3]);
+  });
+
+  test('skips a peak that repeats the last number shown', () => {
+    // Today's Stillwater: 35% peaks three times; only the first is named.
+    expect(rainLabelHours([78, 70, 66, 35, 35, 25, 35, 30, 25, 35], 20)).toEqual([0, 4]);
+  });
+
+  test('labels a repeat again once a different number came between', () => {
+    expect(rainLabelHours([40, 20, 60, 20, 40], 20)).toEqual([0, 2, 4]);
+  });
+
+  test('never labels chances under the NWS threshold', () => {
+    expect(rainLabelHours([5, 15, 10], 20)).toEqual([]);
   });
 });

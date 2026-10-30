@@ -307,7 +307,7 @@ function formatHourLabel(iso: string | null): string {
   const clock = localClock(iso);
   if (!clock) return NO_VALUE;
   const { h, suffix } = to12Hour(clock.hour);
-  return `${h}${suffix}`;
+  return `${h} ${suffix}`;
 }
 
 // "9 PM", for an hour written out in words.

@@ -5,7 +5,7 @@ import { fonts, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { HourlyForecast } from '../types';
 import { rainWords } from '../utils/weatherWords';
-import { labelBelow, runs, tempLabelHours } from '../utils/graphLabels';
+import { labelBelow, rainLabelHours, runs, tempLabelHours } from '../utils/graphLabels';
 import { CONDITION_LABELS, WeatherIcon } from './WeatherIcon';
 
 // The next 24 hours as one graph, so the shape of the day reads at a
@@ -139,14 +139,11 @@ export function HourlyGraph({ hours }: { hours: HourlyForecast[] }) {
                   />
                 );
               })}
-              {/* Only the peak of each rainy stretch gets a number, so
-                  neighboring labels don't run together. */}
+              {/* Only the peak of each rainy stretch gets a number (see
+                  rainLabelHours). */}
               <G fontFamily={fonts.semiBold} fontSize={10} fill={colors.rain} textAnchor="middle">
-                {hours.map((h, i) => {
-                  const prev = i > 0 ? hours[i - 1].precipitationChance : -1;
-                  const next = i < hours.length - 1 ? hours[i + 1].precipitationChance : -1;
-                  const p = h.precipitationChance;
-                  if (p < RAIN_SHOWN || p < prev || p <= next) return null;
+                {rainLabelHours(hours.map(h => h.precipitationChance), RAIN_SHOWN).map(i => {
+                  const p = hours[i].precipitationChance;
                   return <SvgText key={`r${i}`} x={x(i)} y={BAR_BASE - (p / 100) * BAR_MAX - 4}>{p}</SvgText>;
                 })}
               </G>

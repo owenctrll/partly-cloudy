@@ -28,6 +28,24 @@ export function labelBelow(ys: number[], i: number, clearance = 4): boolean {
   return neighbors.some(v => v < ys[i] - clearance);
 }
 
+/**
+ * Which hours get a rain chance number: the peak of each rainy stretch (at
+ * least `shown`%), so neighboring numbers don't run together. A peak that
+ * repeats the last number shown is left unlabeled; its bar already says
+ * it's the same.
+ */
+export function rainLabelHours(chances: number[], shown: number): number[] {
+  const out: number[] = [];
+  chances.forEach((p, i) => {
+    const prev = i > 0 ? chances[i - 1] : -1;
+    const next = i < chances.length - 1 ? chances[i + 1] : -1;
+    if (p < shown || p < prev || p <= next) return;
+    if (out.length > 0 && chances[out[out.length - 1]] === p) return;
+    out.push(i);
+  });
+  return out;
+}
+
 /** The runs of consecutive true values, as [start, end] pairs (end inclusive). */
 export function runs(flags: boolean[]): [number, number][] {
   const out: [number, number][] = [];
