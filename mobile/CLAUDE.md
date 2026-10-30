@@ -45,8 +45,9 @@ All UI must meet WCAG 2.x AA:
 ## Checking work
 
 - `npx tsc --noEmit` and `npx eslint <changed files>` must pass.
-- `npx jest`: `App.test.tsx` has failed since October (it can't import
-  Firebase auth); that's known. The other test files must pass.
+- `npx jest` must pass. Native modules (Firebase, safe area, storage,
+  location, Lottie) are mocked in `jest.setup.js`; a new native library
+  needs a mock there too.
 - Anything visible: check it on the emulator in both themes with the
   `android-check` skill.
 - The backend needs Firebase credentials only the user has, so features
