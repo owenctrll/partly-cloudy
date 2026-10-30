@@ -107,6 +107,14 @@ export function SettingsScreen({ navigation, route }: Props) {
     trackColor: { false: colors.textMuted, true: colors.accent },
     thumbColor: scheme === 'dark' ? colors.text : colors.surface,
   };
+  // While notifications are off, the choices under them are faded. Fading a
+  // Switch makes its thumb see-through, so the track shows through it;
+  // instead, disabled switches get solid, muted colors and only the text
+  // and icons around them fade.
+  const dim = notificationsOff ? styles.disabled : undefined;
+  const choiceSwitchColors = notificationsOff
+    ? { trackColor: { false: colors.surfaceAlt, true: colors.accentSoft }, thumbColor: colors.textMuted }
+    : switchColors;
 
   const handleSignOut = () => {
     Alert.alert('Sign out?', 'You’ll need to sign in again to see your locations.', [
@@ -263,8 +271,8 @@ export function SettingsScreen({ navigation, route }: Props) {
         )}
       </View>
 
-      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.subLabel}>Notify me for</Text>
+      <View style={styles.subsection} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={[styles.subLabel, dim]}>Notify me for</Text>
         <View style={styles.card} accessibilityRole="radiogroup">
           {NOTIFY_OPTIONS.map((option, index) => {
             const selected = settings.notifyFor === option.value;
@@ -277,16 +285,16 @@ export function SettingsScreen({ navigation, route }: Props) {
                 accessibilityState={{ selected, checked: selected, disabled: notificationsOff }}
                 accessibilityLabel={`${option.label}. ${option.detail}`}
               >
-                <View style={styles.levelIcons}>
+                <View style={[styles.levelIcons, dim]}>
                   {option.levels.map(level => (
                     <AlertLevelIcon key={level} level={level} color={colors.text} cutout={colors.surface} size={16} />
                   ))}
                 </View>
-                <View style={styles.rowText}>
+                <View style={[styles.rowText, dim]}>
                   <Text style={styles.rowLabel}>{option.label}</Text>
                   <Text style={styles.rowCaption}>{option.detail}</Text>
                 </View>
-                <View style={[styles.radio, selected && styles.radioOn]}>
+                <View style={[styles.radio, selected && styles.radioOn, dim]}>
                   {selected && <View style={styles.radioDot} />}
                 </View>
               </Pressable>
@@ -295,21 +303,21 @@ export function SettingsScreen({ navigation, route }: Props) {
         </View>
       </View>
 
-      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.subLabel}>Send alerts by</Text>
+      <View style={styles.subsection} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={[styles.subLabel, dim]}>Send alerts by</Text>
         <View style={styles.card}>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>Push notification</Text>
+            <Text style={[styles.rowLabel, dim]}>Push notification</Text>
             <Switch
               value={settings.channels.push}
               onValueChange={on => setChannel('push', on)}
               disabled={notificationsOff}
               accessibilityLabel="Push notifications"
-              {...switchColors}
+              {...choiceSwitchColors}
             />
           </View>
           <View style={[styles.row, styles.rowDivider]}>
-            <View style={styles.rowText}>
+            <View style={[styles.rowText, dim]}>
               <Text style={styles.rowLabel}>Email</Text>
               {!!user?.email && <Text style={styles.rowCaption} numberOfLines={1}>{user.email}</Text>}
             </View>
@@ -318,34 +326,34 @@ export function SettingsScreen({ navigation, route }: Props) {
               onValueChange={on => setChannel('email', on)}
               disabled={notificationsOff}
               accessibilityLabel="Email notifications"
-              {...switchColors}
+              {...choiceSwitchColors}
             />
           </View>
         </View>
         {!settings.channels.push && !settings.channels.email && (
-          <Text style={[styles.sectionCaption, styles.warningCaption]}>
+          <Text style={[styles.sectionCaption, styles.warningCaption, dim]}>
             Turn on at least one to receive alerts.
           </Text>
         )}
       </View>
 
-      <View style={[styles.subsection, notificationsOff && styles.disabled]} pointerEvents={notificationsOff ? 'none' : 'auto'}>
-        <Text style={styles.subLabel}>Alerts for these places</Text>
+      <View style={styles.subsection} pointerEvents={notificationsOff ? 'none' : 'auto'}>
+        <Text style={[styles.subLabel, dim]}>Alerts for these places</Text>
         <View style={styles.card}>
           {locations.length === 0 && (
             <View style={styles.row}>
-              <Text style={styles.rowCaption}>No saved locations yet.</Text>
+              <Text style={[styles.rowCaption, dim]}>No saved locations yet.</Text>
             </View>
           )}
           {locations.map((location, index) => (
             <View key={location.id} style={[styles.row, index > 0 && styles.rowDivider]}>
-              <Text style={styles.rowLabel}>{location.city}, {location.state}</Text>
+              <Text style={[styles.rowLabel, dim]}>{location.city}, {location.state}</Text>
               <Switch
                 value={isLocationEnabled(location)}
                 onValueChange={on => setLocationEnabled(location.id, on)}
                 disabled={notificationsOff}
                 accessibilityLabel={`Alerts for ${location.city}`}
-                {...switchColors}
+                {...choiceSwitchColors}
               />
             </View>
           ))}
