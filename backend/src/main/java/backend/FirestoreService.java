@@ -317,7 +317,7 @@ public Map<String, Object> getNotificationSettings(String uid) throws Exception 
         settings = new HashMap<>();
 
         settings.put("enabled", true);
-        settings.put("minimumSeverity", "severe");
+        settings.put("notifyFor", "prepare");
 
         Map<String, Object> channels = new HashMap<>();
         channels.put("push", true);
@@ -325,7 +325,24 @@ public Map<String, Object> getNotificationSettings(String uid) throws Exception 
 
         settings.put("channels", channels);
         settings.put("locations", new HashMap<String, Boolean>());
+    } else {
+    settings = new HashMap<>(settings);
+
+    if (!settings.containsKey("notifyFor")) {
+        String oldSeverity = (String) settings.get("minimumSeverity");
+
+        String notifyFor = switch (oldSeverity == null ? "" : oldSeverity) {
+            case "extreme" -> "act";
+            case "severe" -> "prepare";
+            case "moderate", "minor" -> "aware";
+            default -> "prepare";
+        };
+
+        settings.put("notifyFor", notifyFor);
     }
+
+    settings.remove("minimumSeverity");
+        }
 
     return settings;
 }

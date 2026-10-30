@@ -263,10 +263,10 @@ public class UserController {
 
         try {
             // Validate the settings before saving them.
-            if (!(requestBody.get("enabled") instanceof Boolean)
-                    || !(requestBody.get("minimumSeverity") instanceof String)
-                    || !(requestBody.get("channels") instanceof Map<?, ?>)
-                    || !(requestBody.get("locations") instanceof Map<?, ?>)) {
+           if (!(requestBody.get("enabled") instanceof Boolean)
+                || !(requestBody.get("notifyFor") instanceof String)
+                || !(requestBody.get("channels") instanceof Map<?, ?>)
+                || !(requestBody.get("locations") instanceof Map<?, ?>)) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
@@ -295,19 +295,18 @@ public class UserController {
                 }
             }
 
-            String severity = (String) requestBody.get("minimumSeverity");
+           String notifyFor = (String) requestBody.get("notifyFor");
 
-           // Check that the severity matches one of the frontend's supported values.
-                if (!severity.equals("extreme")
-                        && !severity.equals("severe")
-                        && !severity.equals("moderate")
-                        && !severity.equals("minor")) {
+// Check that the alert level matches the frontend's supported values.
+            if (!notifyFor.equals("act")
+                    && !notifyFor.equals("prepare")
+                    && !notifyFor.equals("aware")) {
 
-                    throw new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Unsupported notification severity"
-                    );
-                }
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Unsupported notification alert level"
+                );
+            }
             firestoreService.updateNotificationSettings(uid, requestBody);
 
             return Map.of(

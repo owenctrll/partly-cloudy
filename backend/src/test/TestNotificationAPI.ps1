@@ -111,6 +111,9 @@ try {
     Record-Test 'Firebase sign-in' $true 'ID token received'
 }
 catch {
+    Write-Host "Firebase authentication error:"
+    Write-Host $_.Exception.Message
+
     Record-Test 'Firebase sign-in' $false 'Unable to authenticate'
     Save-Report
     exit 1
@@ -134,7 +137,7 @@ try {
     $initialData = Get-JsonObject $initial.Body
     $initialValid = ($initial.Status -eq 200 -and $null -ne $initialData -and
         $null -ne $initialData.enabled -and
-        -not [string]::IsNullOrWhiteSpace([string]$initialData.minimumSeverity) -and
+        -not [string]::IsNullOrWhiteSpace([string]$initialData.notifyFor) -and
         $null -ne $initialData.channels -and $null -ne $initialData.locations)
     Record-Test 'GET notification settings' $initialValid "HTTP $($initial.Status), expected settings object"
 
@@ -143,14 +146,14 @@ try {
         # than a stored map, restoring will write those defaults to Firestore.
         $originalSettings = $initial.Body
 
-        $newSeverity = if ($initialData.minimumSeverity -eq 'moderate') { 'severe' } else { 'moderate' }
+        $newLevel = if ($initialData.notifyFor -eq 'aware') { 'prepare' } else { 'aware' }
+
         $updatedBody = @{
             enabled = $true
-            minimumSeverity = $newSeverity
+            notifyFor = $newLevel
             channels = @{ push = $true; email = $false }
             locations = @{}
         } | ConvertTo-Json -Depth 10
-
         # Mark for restoration before sending, in case a request succeeds but
         # the response is interrupted.
         $settingsChanged = $true
@@ -163,31 +166,31 @@ try {
         $afterPut = Send-Request GET $path $headers
         $saved = Get-JsonObject $afterPut.Body
         $savedValid = ($afterPut.Status -eq 200 -and $null -ne $saved -and
-            $saved.minimumSeverity -eq $newSeverity -and $saved.enabled -eq $true -and
+            $saved.notifyFor -eq $newLevel -and $saved.enabled -eq $true -and
             $saved.channels.push -eq $true -and $saved.channels.email -eq $false)
         Record-Test 'GET confirms updated settings' $savedValid `
-            "HTTP $($afterPut.Status), expected severity=$newSeverity"
+            "HTTP $($afterPut.Status), expected notifyFor=$newLevel"
 
         $invalidBody = @{
             enabled = $true
-            minimumSeverity = 'banana'
+            notifyFor = 'banana'
             channels = @{ push = $true; email = $false }
             locations = @{}
         } | ConvertTo-Json -Depth 10
         $invalid = Send-Request PUT $path $headers $invalidBody
-        Record-Test 'PUT invalid severity' ($invalid.Status -eq 400) `
+        Record-Test 'PUT invalid alert test' ($invalid.Status -eq 400) `
             "HTTP $($invalid.Status), expected 400"
 
         $afterInvalid = Send-Request GET $path $headers
         $unchanged = Get-JsonObject $afterInvalid.Body
         Record-Test 'Invalid PUT does not change settings' `
-            ($afterInvalid.Status -eq 200 -and $null -ne $unchanged -and $unchanged.minimumSeverity -eq $newSeverity) `
-            "HTTP $($afterInvalid.Status), expected severity=$newSeverity"
+            ($afterInvalid.Status -eq 200 -and $null -ne $unchanged -and $unchanged.notifyFor -eq $newLevel) `
+            "HTTP $($afterInvalid.Status), expected notifyFor=$newLevel"
     }
     else {
         Record-Test 'PUT valid notification settings' $false 'Skipped: initial GET failed'
         Record-Test 'GET confirms updated settings' $false 'Skipped: initial GET failed'
-        Record-Test 'PUT invalid severity' $false 'Skipped: initial GET failed'
+        Record-Test 'PUT invalid alert level' $false 'Skipped: initial GET failed'
         Record-Test 'Invalid PUT does not change settings' $false 'Skipped: initial GET failed'
     }
 
