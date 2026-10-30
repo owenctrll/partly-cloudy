@@ -255,3 +255,12 @@ export function cleanInstruction(instruction: string): string {
     .map(paragraph => (isMostlyCaps(paragraph) ? recase(paragraph, properNouns) : paragraph))
     .join('\n\n');
 }
+
+/**
+ * NWS section labels come in capitals ("WHAT", "ADDITIONAL DETAILS"); the
+ * app shows them in sentence case like its other labels.
+ */
+export function sentenceCaseLabel(label: string): string {
+  const lower = label.trim().toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}

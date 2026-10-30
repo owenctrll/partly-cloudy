@@ -4,9 +4,10 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { fonts, radius, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { ALERT_LEVELS, alertLevel, compareAlerts } from '../utils/alertLevel';
-import { formatUntil } from '../utils/alertTime';
+import { alertEnds, formatUntil } from '../utils/alertTime';
 import type { WeatherAlert } from '../types';
 import { AlertBadge } from './AlertBadge';
+import { AlertLevelExplainer } from './AlertLevelExplainer';
 
 // The top of the dashboard: every active alert across the user's places,
 // most urgent first. The app is about alerts, so this comes before the
@@ -37,7 +38,6 @@ export function AlertsNowPanel({ entries, status, placeCount, failedCount }: Pro
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [expanded, setExpanded] = useState(false);
-  const [explained, setExplained] = useState(false);
 
   if (status === 'loading') {
     return <Text style={styles.quietText}>Checking for alerts…</Text>;
@@ -85,7 +85,7 @@ export function AlertsNowPanel({ entries, status, placeCount, failedCount }: Pro
       <Text style={styles.heading} accessibilityRole="header">Alerts now</Text>
       <View style={styles.card}>
         {shown.map((entry, i) => {
-          const until = formatUntil(entry.alert.expires);
+          const until = formatUntil(alertEnds(entry.alert));
           const where = `${entry.place}${entry.isCurrentLocation ? ' (your location)' : ''}`;
           const level = alertLevel(entry.alert.headline);
           // The most urgent warning gets a pale wash of its color, so the one
@@ -121,25 +121,7 @@ export function AlertsNowPanel({ entries, status, placeCount, failedCount }: Pro
         )}
       </View>
       {partial && <Text style={styles.quietText}>{partial}</Text>}
-      <Pressable
-        onPress={() => setExplained(e => !e)}
-        style={styles.explainToggle}
-        accessibilityRole="button"
-        accessibilityLabel="What do these mean?"
-        accessibilityState={{ expanded: explained }}
-      >
-        <Text style={styles.explainToggleText}>{explained ? '▾' : '▸'}  What do these mean?</Text>
-      </Pressable>
-      {explained && (
-        <View style={styles.explain}>
-          {Object.values(ALERT_LEVELS).map(level => (
-            <Text key={level.label} style={styles.explainText}>
-              <Text style={styles.explainLabel}>{level.label}  </Text>
-              {level.meaning}
-            </Text>
-          ))}
-        </View>
-      )}
+      <AlertLevelExplainer />
     </View>
   );
 }
@@ -161,11 +143,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   where: { ...typography.bodySmall, color: colors.textMuted },
   more: { minHeight: 44, justifyContent: 'center' },
   moreText: { ...typography.body, fontFamily: fonts.semiBold, fontSize: 14, color: colors.accent },
-  explainToggle: { minHeight: 44, justifyContent: 'center' },
-  explainToggleText: { ...typography.body, fontFamily: fonts.semiBold, fontSize: 14, color: colors.text },
-  explain: { gap: spacing.xs, marginBottom: spacing.xs },
-  explainText: { ...typography.bodySmall, color: colors.textMuted },
-  explainLabel: { fontFamily: fonts.bold, color: colors.text },
   quietText: { ...typography.bodySmall, color: colors.textMuted, marginBottom: spacing.sm },
   notice: {
     backgroundColor: colors.surface,

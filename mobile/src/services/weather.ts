@@ -56,6 +56,7 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
     ...(raw.instruction ? { instruction: cleanInstruction(raw.instruction) } : {}),
     effective: raw.effective ?? '',
     expires: raw.expires ?? '',
+    ends: raw.ends ?? undefined,
   };
 }
 

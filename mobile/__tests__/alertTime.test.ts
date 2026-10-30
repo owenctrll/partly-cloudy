@@ -1,4 +1,4 @@
-import { formatUntil } from '../src/utils/alertTime';
+import { alertEnds, describeWhen, formatUntil, timeLeft } from '../src/utils/alertTime';
 
 // Local times, so the tests don't depend on the machine's time zone. \s
 // matches the narrow space some locales put before AM/PM.
@@ -20,5 +20,47 @@ describe('formatUntil', () => {
 
   it('gives the date a week or more out', () => {
     expect(formatUntil(at(36, 9), now)).toMatch(/^until Nov 5, 9:00\sAM$/);
+  });
+});
+
+describe('describeWhen', () => {
+  it('says yesterday for the day before', () => {
+    expect(describeWhen(at(28, 21), now)).toMatch(/^yesterday 9:00\sPM$/);
+  });
+});
+
+describe('timeLeft', () => {
+  const started = at(29, 18, 52);
+
+  it('counts minutes in the last hour', () => {
+    const left = timeLeft(started, at(29, 19, 30), new Date(2026, 9, 29, 18, 52));
+    expect(left.text).toBe('38 minutes left');
+    expect(left.fraction).toBe(0);
+  });
+
+  it('counts hours after that, and how far through it is', () => {
+    const left = timeLeft(started, at(29, 23, 52), new Date(2026, 9, 29, 21, 22));
+    expect(left.text).toBe('3 hours left');
+    expect(left.fraction).toBeCloseTo(0.5);
+  });
+
+  it('counts days for long alerts', () => {
+    expect(timeLeft(started, at(33, 18, 52), now).text).toBe('4 days left');
+  });
+
+  it('says ending now at the end, and never goes past a full bar', () => {
+    const left = timeLeft(started, at(29, 18, 52), new Date(2026, 9, 29, 19, 0));
+    expect(left.text).toBe('Ending now');
+    expect(left.fraction).toBe(1);
+  });
+});
+
+describe('alertEnds', () => {
+  it('uses when the hazard ends, not when the message expires', () => {
+    expect(alertEnds({ ends: at(30, 17), expires: at(30, 7) })).toBe(at(30, 17));
+  });
+
+  it('falls back to expires when there is no end time', () => {
+    expect(alertEnds({ expires: at(30, 7) })).toBe(at(30, 7));
   });
 });

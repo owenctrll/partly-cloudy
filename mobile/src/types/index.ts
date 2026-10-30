@@ -57,7 +57,11 @@ export interface WeatherAlert {
   sections: AlertSection[];
   instruction?: string; // NWS "what to do", when the alert has one
   effective: string;
+  // When this message expires, often because an update is due. Not when
+  // the hazard ends; use alertEnds() for that.
   expires: string;
+  // When the hazard ends, when the NWS gives one.
+  ends?: string;
 }
 
 // Named after the Meteocons icon files (src/assets/meteocons), so a

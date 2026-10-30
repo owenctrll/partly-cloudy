@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View, Pressable } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
+import { AlertDetailCard } from '../components/AlertDetailCard';
 import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
 import { StatIcon } from '../components/StatIcon';
@@ -26,9 +27,6 @@ import type { AlertHistoryEntry, LocationWeather } from '../types';
 // weather; the forecasts use the same animated icons.
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LocationDetail'>;
-
-const formatTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 // fetchedAt is the station's observation time, not when the app fetched it.
 const formatObservedAgo = (iso: string) => {
@@ -156,40 +154,11 @@ export function DetailScreen({ navigation, route }: Props) {
                 </>
             )}
 
-            {alert && (
-                <View style={[styles.alertCard, { borderTopColor: colors.severity[alert.severity] }]}>
-                    <View style={styles.alertEyebrowRow}>
-                        <View style={[styles.dot, { backgroundColor: colors.severity[alert.severity] }]} />
-                        <Text style={styles.eyebrow}>Active alert, {alert.severity}</Text>
-                    </View>
-                    <Text style={styles.alertHeadline}>{alert.headline}</Text>
-                    {alert.sections.map((section, i) => (
-                        <View key={i} style={styles.alertSection}>
-                            {section.label && <Text style={styles.sectionLabel}>{section.label}</Text>}
-                            {section.text && <Text style={styles.alertDescription}>{section.text}</Text>}
-                            {section.items?.map((item, j) => (
-                                <View key={j} style={styles.alertItemRow}>
-                                    <Text style={styles.alertDescription}>•</Text>
-                                    <Text style={[styles.alertDescription, styles.alertItemText]}>{item}</Text>
-                                </View>
-                            ))}
-                        </View>
-                    ))}
-                    {alert.instruction && (
-                        <View style={[styles.alertSection, styles.instructionBox]}>
-                            <Text style={styles.sectionLabel}>What to do</Text>
-                            {/* Separate Texts, not one with "\n\n" — a blank line
-                                leaves too big a gap between paragraphs. */}
-                            {alert.instruction.split('\n\n').map((paragraph, i) => (
-                                <Text key={i} style={[styles.alertDescription, i > 0 && styles.instructionParagraph]}>
-                                    {paragraph}
-                                </Text>
-                            ))}
-                        </View>
-                    )}
-                    <Text style={styles.mutedCaption}>Expires {formatTime(alert.expires)}</Text>
-                </View>
-            )}
+            {/* The alert comes first: it's what this app is for. */}
+            {alert && <AlertDetailCard alert={alert} />}
+
+            {/* High on the screen but folded, so it doesn't push the rest down. */}
+            <ForecastersTakeCard />
 
             {weather && weather.stats.length > 0 && (
                 <View style={styles.statsGrid}>
@@ -267,7 +236,6 @@ export function DetailScreen({ navigation, route }: Props) {
                 )}
             </View>
 
-            <ForecastersTakeCard />
 
             <View style={styles.historySection}>
                 <Text style={styles.sectionLabel}>Past alerts, last 7 days</Text>
@@ -316,22 +284,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         alignItems: 'center', justifyContent: 'center',
     },
     cityTitle: { ...typography.h1, color: colors.text },
-    mutedCaption: { ...typography.caption, color: colors.textMuted },
-    alertCard: {
-        backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border,
-        borderTopWidth: 3, borderRadius: radius.md, padding: spacing.md, gap: spacing.sm,
-    },
-    alertEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-    eyebrow: { ...typography.caption, fontFamily: fonts.bold, color: colors.textMuted },
-    alertHeadline: { ...typography.h2, color: colors.text },
-    alertDescription: { ...typography.body, color: colors.text, lineHeight: 20 },
-    alertSection: { gap: 4 },
-    alertItemRow: { flexDirection: 'row', gap: spacing.sm, paddingLeft: spacing.xs },
-    alertItemText: { flex: 1 },
-    instructionBox: {
-        backgroundColor: colors.surface, borderRadius: radius.sm, padding: spacing.sm,
-    },
-    instructionParagraph: { marginTop: spacing.xs },
     dot: { width: 8, height: 8, borderRadius: radius.pill },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,

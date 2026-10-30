@@ -4,7 +4,7 @@ import { fonts, radius, spacing, typography, ThemeColors } from '../constants/th
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { CurrentLocationState } from '../locations/useCurrentLocation';
 import { alertLevel } from '../utils/alertLevel';
-import { formatUntil } from '../utils/alertTime';
+import { alertEnds, formatUntil } from '../utils/alertTime';
 import { AlertLevelIcon } from './AlertBadge';
 import { SkyCard, skyText } from './SkyCard';
 import { WeatherIcon } from './WeatherIcon';
@@ -61,7 +61,7 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
               size={16}
             />
             <Text style={styles.alertText} numberOfLines={1}>
-              {alert.headline}, {formatUntil(alert.expires)}
+              {alert.headline}, {formatUntil(alertEnds(alert))}
             </Text>
           </View>
         )}

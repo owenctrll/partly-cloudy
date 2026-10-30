@@ -1,4 +1,4 @@
-import { cleanInstruction, parseAlertDescription } from '../src/utils/alertText';
+import { cleanInstruction, parseAlertDescription, sentenceCaseLabel } from '../src/utils/alertText';
 
 // Inputs are trimmed copies of real api.weather.gov alert descriptions.
 
@@ -172,4 +172,10 @@ test('instruction text is unwrapped into paragraphs', () => {
   expect(cleanInstruction('TAKE COVER NOW! Move to a basement or an\ninterior room.\n\nAvoid windows.')).toBe(
     'TAKE COVER NOW! Move to a basement or an interior room.\n\nAvoid windows.',
   );
+});
+
+test('section labels are shown in sentence case', () => {
+  expect(sentenceCaseLabel('WHAT')).toBe('What');
+  expect(sentenceCaseLabel('ADDITIONAL DETAILS')).toBe('Additional details');
+  expect(sentenceCaseLabel(' PRECAUTIONARY/PREPAREDNESS ACTIONS')).toBe('Precautionary/preparedness actions');
 });
