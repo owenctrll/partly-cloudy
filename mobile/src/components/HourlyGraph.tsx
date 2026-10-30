@@ -5,6 +5,7 @@ import { fonts, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { HourlyForecast } from '../types';
 import { rainWords } from '../utils/weatherWords';
+import { labelBelow, runs, tempLabelHours } from '../utils/graphLabels';
 import { CONDITION_LABELS, WeatherIcon } from './WeatherIcon';
 
 // The next 24 hours as one graph, so the shape of the day reads at a
@@ -14,14 +15,17 @@ import { CONDITION_LABELS, WeatherIcon } from './WeatherIcon';
 // words, starting on Now. Screen readers get it as an adjustable control
 // that steps through the hours.
 
-const HEIGHT = 194;
+const HEIGHT = 206;
 const TEMP_TOP = 44;
 const TEMP_BOTTOM = 116;
-const BAR_BASE = 168;
+// Room under the line for a label below its point (see labelBelow) before
+// the rain bars and their numbers start.
+const BAR_BASE = 180;
 const BAR_MAX = 36;
-const AXIS_Y = 186;
+const AXIS_Y = 198;
 const ICON = 22;
-// Labels, icons and hour names go on every third hour, so they don't crowd.
+// Icons and hour names go on every third hour, so they don't crowd; the
+// temperatures too, plus the day's high and low (tempLabelHours).
 const EVERY = 3;
 // The NWS doesn't mention rain chances under 20%, so neither do the labels.
 const RAIN_SHOWN = 20;
@@ -82,6 +86,8 @@ export function HourlyGraph({ hours }: { hours: HourlyForecast[] }) {
   const lo = Math.min(...temps) - 2;
   const hi = Math.max(Math.max(...temps) + 2, lo + 4);
   const y = (t: number) => TEMP_BOTTOM - ((t - lo) / (hi - lo)) * (TEMP_BOTTOM - TEMP_TOP);
+  const ys = temps.map(y);
+  const labeled = tempLabelHours(temps, EVERY);
   // A label at the very start sits right of its point so it isn't cut off.
   const anchor = (i: number) => (i === 0 ? 'start' : 'middle');
   const labelX = (i: number) => (i === 0 ? Math.max(0, x(i) - 4) : x(i));
@@ -108,11 +114,11 @@ export function HourlyGraph({ hours }: { hours: HourlyForecast[] }) {
         {width > 0 && (
           <>
             <Svg width={width} height={HEIGHT}>
-              {hours.map((h, i) =>
-                h.isDaytime ? null : (
-                  <Rect key={`n${i}`} x={step * i} y={0} width={step + 0.5} height={BAR_BASE + 2} fill={colors.surfaceAlt} opacity={0.7} />
-                ),
-              )}
+              {/* One block per night, not one per hour: hour-wide blocks
+                  overlapped at their edges and showed seams. */}
+              {runs(hours.map(h => !h.isDaytime)).map(([start, end]) => (
+                <Rect key={`n${start}`} x={step * start} y={0} width={step * (end - start + 1)} height={BAR_BASE + 2} fill={colors.surfaceAlt} opacity={0.7} />
+              ))}
               {/* The picked hour: a soft column behind everything, so the
                   numbers on top stay readable. */}
               <Rect x={step * picked} y={0} width={step} height={BAR_BASE + 2} rx={4} fill={colors.accent} opacity={0.16} />
@@ -153,24 +159,28 @@ export function HourlyGraph({ hours }: { hours: HourlyForecast[] }) {
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
+              {/* A label goes under its point when the line beside it is
+                  higher, so it never sits on the line. */}
+              {labeled.map(i => (
+                <G key={`t${i}`}>
+                  <Circle cx={x(i)} cy={ys[i]} r={2.5} fill={colors.text} />
+                  <SvgText
+                    x={labelX(i)}
+                    y={labelBelow(ys, i) ? ys[i] + 18 : ys[i] - 9}
+                    textAnchor={anchor(i)}
+                    fontFamily={fonts.semiBold}
+                    fontSize={12}
+                    fill={colors.text}
+                  >
+                    {`${temps[i]}°`}
+                  </SvgText>
+                </G>
+              ))}
               {hours.map((h, i) =>
                 i % EVERY === 0 ? (
-                  <G key={`t${i}`}>
-                    <Circle cx={x(i)} cy={y(h.temperatureF)} r={2.5} fill={colors.text} />
-                    <SvgText
-                      x={labelX(i)}
-                      y={y(h.temperatureF) - 9}
-                      textAnchor={anchor(i)}
-                      fontFamily={fonts.semiBold}
-                      fontSize={12}
-                      fill={colors.text}
-                    >
-                      {`${h.temperatureF}°`}
-                    </SvgText>
-                    <SvgText x={labelX(i)} y={AXIS_Y} textAnchor={anchor(i)} fontFamily={fonts.regular} fontSize={10.5} fill={colors.textMuted}>
-                      {h.label}
-                    </SvgText>
-                  </G>
+                  <SvgText key={`a${i}`} x={labelX(i)} y={AXIS_Y} textAnchor={anchor(i)} fontFamily={fonts.regular} fontSize={10.5} fill={colors.textMuted}>
+                    {h.label}
+                  </SvgText>
                 ) : null,
               )}
               <Circle cx={x(picked)} cy={y(hour.temperatureF)} r={5} fill={colors.accent} stroke={colors.background} strokeWidth={2} />
