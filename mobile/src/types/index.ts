@@ -132,7 +132,8 @@ export interface AlertHistoryEntry {
   id: string;
   headline: string;
   severity: AlertSeverity;
-  dateRangeLabel: string; // pre-formatted, e.g. 'Ended Oct 16 — 7:00 PM'
+  startedAt?: string; // when it took effect
+  endedAt?: string; // when it ended, or for a cancelled one, when it was cancelled
   cancelled: boolean; // NWS cancelled it before its planned end
 }
 

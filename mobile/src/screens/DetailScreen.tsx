@@ -8,6 +8,7 @@ import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
 import { DailyForecastList } from '../components/DailyForecastList';
 import { HourlyGraph } from '../components/HourlyGraph';
+import { PastAlertsList } from '../components/PastAlertsList';
 import { WeatherDetailsCard } from '../components/WeatherDetailsCard';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
@@ -196,20 +197,13 @@ export function DetailScreen({ navigation, route }: Props) {
                 )}
             </View>
 
-
             <View style={styles.historySection}>
-                <Text style={styles.sectionLabel}>Past alerts, last 7 days</Text>
+                <View style={styles.historyHeader}>
+                    <Text style={styles.sectionLabel} accessibilityRole="header">Past alerts</Text>
+                    <Text style={styles.mutedSmall}>Last 7 days</Text>
+                </View>
                 {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
-                {history.map(item => (
-                    <View key={item.id} style={styles.historyRow}>
-                        <View style={[styles.dot, { backgroundColor: colors.severity[item.severity] }]} />
-                        <View style={styles.historyTextGroup}>
-                            <Text style={styles.historyHeadline}>{item.headline}</Text>
-                            <Text style={styles.mutedSmall}>{item.dateRangeLabel}</Text>
-                        </View>
-                        <Text style={styles.expiredTag}>{item.cancelled ? 'Cancelled' : 'Expired'}</Text>
-                    </View>
-                ))}
+                {history.length > 0 && <PastAlertsList history={history} />}
             </View>
 
             {!isCurrentLocation && (
@@ -244,7 +238,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         alignItems: 'center', justifyContent: 'center',
     },
     cityTitle: { ...typography.h1, color: colors.text },
-    dot: { width: 8, height: 8, borderRadius: radius.pill },
     heroCard: {
         backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
         borderRadius: radius.md, padding: spacing.lg, gap: spacing.md,
@@ -276,21 +269,12 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     // Wide enough for "Tonight", the longest label.
     // Same size for both, so neither reads as the "main" number; the arrows
     // say which is which.
-    historySection: { gap: spacing.xs },
-    historyRow: {
-        flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-        paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
-    },
-    historyTextGroup: { flex: 1, gap: 2 },
-    historyHeadline: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+    historySection: { gap: spacing.sm },
+    historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
     deleteButton: {
         borderWidth: 1, borderColor: colors.severity.extreme, borderRadius: radius.md,
         paddingVertical: spacing.sm + 4, alignItems: 'center',
     },
     deleteButtonPressed: { opacity: 0.7 },
     deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
-    expiredTag: {
-        ...typography.micro, color: colors.textMuted, backgroundColor: colors.surfaceAlt,
-        borderRadius: radius.pill, paddingVertical: 3, paddingHorizontal: 8,
-    },
 });

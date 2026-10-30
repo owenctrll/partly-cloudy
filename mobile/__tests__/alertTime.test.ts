@@ -1,4 +1,4 @@
-import { alertEnds, describeWhen, formatUntil, timeLeft } from '../src/utils/alertTime';
+import { alertEnds, describeWhen, formatRange, formatUntil, timeLeft } from '../src/utils/alertTime';
 
 // Local times, so the tests don't depend on the machine's time zone. \s
 // matches the narrow space some locales put before AM/PM.
@@ -62,5 +62,23 @@ describe('alertEnds', () => {
 
   it('falls back to expires when there is no end time', () => {
     expect(alertEnds({ expires: at(30, 7) })).toBe(at(30, 7));
+  });
+});
+
+describe('formatRange', () => {
+  it('gives the end as just a time within one day', () => {
+    expect(formatRange(at(26, 10), at(26, 19), now)).toMatch(/^Mon 10:00\sAM to 7:00\sPM$/);
+  });
+
+  it('names both days when it crosses midnight', () => {
+    expect(formatRange(at(28, 21), at(29, 6), now)).toMatch(/^yesterday 9:00\sPM to today 6:00\sAM$/);
+  });
+
+  it('gives one time when it ended the moment it started', () => {
+    expect(formatRange(at(25, 6, 43), at(25, 6, 43), now)).toMatch(/^Sun 6:43\sAM$/);
+  });
+
+  it('says when it ended when the start is unknown', () => {
+    expect(formatRange(undefined, at(26, 19), now)).toMatch(/^Ended Mon 7:00\sPM$/);
   });
 });

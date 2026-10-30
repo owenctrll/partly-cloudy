@@ -49,3 +49,21 @@ export function timeLeft(effective: string, expires: string, now: Date = new Dat
   if (hours < 48) return { text: `${hours} hour${hours === 1 ? '' : 's'} left`, fraction };
   return { text: `${Math.round(left / DAY_MS)} days left`, fraction };
 }
+
+/**
+ * A past alert's span in words: "Mon 10:00 AM to 7:00 PM" within a day,
+ * "yesterday 9:00 PM to today 6:00 AM" across days, or "Ended Oct 23, 6:30
+ * PM" when the start isn't known.
+ */
+export function formatRange(start: string | undefined, end: string, now: Date = new Date()): string {
+  if (!start) return `Ended ${describeWhen(end, now)}`;
+  // Cancelled the moment it took effect: one time, not "6:43 AM to 6:43 AM".
+  if (Math.abs(new Date(end).getTime() - new Date(start).getTime()) < 60 * 1000) return describeWhen(start, now);
+  const sameDay = startOfDay(new Date(start)) === startOfDay(new Date(end));
+  const endTime = new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  // describeWhen gives a bare time for today, so a span that started on
+  // another day says "today" for its end.
+  const endsToday = startOfDay(new Date(end)) === startOfDay(now);
+  const endText = sameDay ? endTime : endsToday ? `today ${endTime}` : describeWhen(end, now);
+  return `${describeWhen(start, now)} to ${endText}`;
+}

@@ -73,13 +73,6 @@ export async function fetchActiveAlerts(location: SavedLocation): Promise<Weathe
     .sort(compareAlerts);
 }
 
-const formatEnded = (iso: string) => {
-  const date = new Date(iso);
-  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return `${day} — ${time}`;
-};
-
 /**
  * Alerts for a location that ended in about the last 7 days (all NWS keeps),
  * newest first. The backend already merges updates of the same alert.
@@ -100,7 +93,8 @@ export async function fetchAlertHistory(location: SavedLocation): Promise<AlertH
       id: raw.id ?? `${location.id}-history-${i}`,
       headline: raw.event ?? raw.headline ?? 'Weather alert',
       severity: toSeverity(raw.severity),
-      dateRangeLabel: ended ? `${cancelled ? 'Cancelled' : 'Ended'} ${formatEnded(ended)}` : '',
+      startedAt: raw.effective ?? undefined,
+      endedAt: ended ?? undefined,
       cancelled,
     };
   });
