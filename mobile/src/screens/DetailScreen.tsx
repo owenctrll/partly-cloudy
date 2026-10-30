@@ -6,7 +6,7 @@ import { Chevron } from '../components/Chevron';
 import { AlertDetailCard } from '../components/AlertDetailCard';
 import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
-import { StatIcon } from '../components/StatIcon';
+import { WeatherDetailsCard } from '../components/WeatherDetailsCard';
 import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
@@ -160,18 +160,8 @@ export function DetailScreen({ navigation, route }: Props) {
             {/* High on the screen but folded, so it doesn't push the rest down. */}
             <ForecastersTakeCard />
 
-            {weather && weather.stats.length > 0 && (
-                <View style={styles.statsGrid}>
-                    {weather.stats.map(stat => (
-                        <View key={stat.label} style={styles.statChip}>
-                            <StatIcon name={stat.icon} size={36} />
-                            <View style={styles.statTextGroup}>
-                                <Text style={styles.statLabel}>{stat.label}</Text>
-                                <Text style={styles.statValue}>{stat.value}</Text>
-                            </View>
-                        </View>
-                    ))}
-                </View>
+            {snapshot && weather && weather.stats.length > 0 && (
+                <WeatherDetailsCard snapshot={snapshot} stats={weather.stats} />
             )}
 
             <View style={styles.forecastSection}>
@@ -304,14 +294,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     heroForecastText: { ...typography.body, color: colors.textMuted, maxWidth: 160, textAlign: 'right', paddingTop: 8 },
     // Two columns flush with both edges; the 3% left between them is about
     // the same as the row gap.
-    statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm },
-    statChip: {
-        width: '48.5%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm,
-        padding: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    },
-    statTextGroup: { flex: 1, gap: 2 },
-    statLabel: { ...typography.micro, color: colors.textMuted },
-    statValue: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
     forecastSection: { gap: spacing.sm },
     forecastHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     sectionLabel: { ...typography.label, color: colors.textMuted },

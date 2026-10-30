@@ -371,22 +371,15 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
   const allStats: ConditionStat[] = [
     { label: 'Wind', value: formatWind(windSpeedMph, windDirection), icon: 'wind' },
     { label: 'Precip. chance', value: `${Math.round(precipitationChance)}%`, icon: 'raindrop' },
-    // The detail screen shows these in pairs (2 columns); keep Sunrise and
-    // Sunset on the same row.
     { label: 'Humidity', value: current?.humidity != null ? `${Math.round(current.humidity)}%` : NO_VALUE, icon: 'humidity' },
     { label: 'Dew point', value: current?.dewPoint != null ? `${Math.round(current.dewPoint)}°F` : NO_VALUE, icon: 'thermometer-raindrop' },
     { label: 'Sunrise', value: formatClockTime(raw.sunrise), icon: 'sunrise' },
     { label: 'Sunset', value: formatClockTime(raw.sunset), icon: 'sunset' },
     { label: 'Pressure', value: current?.pressure != null ? `${current.pressure.toFixed(2)} in` : NO_VALUE, icon: 'barometer' },
   ];
-  const stats = allStats.filter(stat => stat.value !== NO_VALUE); // a tile with just "—" isn't worth showing
-
-  // If a missing stat above them pushed Sunrise into the right column, move
-  // the stat before Sunrise to after Sunset so the pair shares a row again.
-  const sunrise = stats.findIndex(stat => stat.label === 'Sunrise');
-  if (sunrise % 2 === 1 && stats[sunrise + 1]?.label === 'Sunset') {
-    stats.splice(sunrise + 1, 0, ...stats.splice(sunrise - 1, 1));
-  }
+  // A detail with just "—" isn't worth showing; WeatherDetailsCard lays out
+  // whichever are left.
+  const stats = allStats.filter(stat => stat.value !== NO_VALUE);
 
   const hourly: HourlyForecast[] = hourlyRaw
     .filter(period => period.temperature !== null)
