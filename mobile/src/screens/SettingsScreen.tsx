@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { AlertLevelIcon } from '../components/AlertBadge';
 import { SkyBackdrop } from '../components/SkyBackdrop';
 import { DeleteAccountModal } from '../components/DeleteAccountModal';
+import { notificationsAllowed } from '../services/pushNotifications';
 import { removeStored, STORAGE_KEYS } from '../services/storage';
 import { SkyTintProvider, ThemePreference, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
@@ -184,6 +185,23 @@ export function SettingsScreen({ navigation, route }: Props) {
 
     return () => subscription.remove();
   }, []);
+
+  // The switches below only say what the person wants. The phone can still be
+  // blocking this app's notifications, and for an alerts app that has to be
+  // visible. Rechecked on return from system settings, where it gets changed.
+  const [phoneAllowsNotifications, setPhoneAllowsNotifications] = useState(true);
+  const checkPhoneAllowsNotifications = useCallback(() => {
+    notificationsAllowed()
+      .then(setPhoneAllowsNotifications)
+      .catch(e => console.warn('Couldn’t check notification permission', e));
+  }, []);
+  useFocusEffect(checkPhoneAllowsNotifications);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') checkPhoneAllowsNotifications();
+    });
+    return () => subscription.remove();
+  }, [checkPhoneAllowsNotifications]);
 
   const notificationsOff = !settings.enabled;
 
@@ -439,6 +457,21 @@ export function SettingsScreen({ navigation, route }: Props) {
               {...choiceSwitchColors}
             />
           </View>
+          {settings.enabled && settings.channels.push && !phoneAllowsNotifications && (
+            <View style={[styles.row, styles.rowDivider]}>
+              <Text style={[styles.rowCaption, styles.rowText]}>
+                Your phone is blocking notifications from this app, so push alerts won’t reach you.
+              </Text>
+              <Pressable
+                onPress={() => Linking.openSettings()}
+                style={styles.rowActionButton}
+                accessibilityRole="button"
+                accessibilityLabel="Allow notifications in your phone’s settings"
+              >
+                <Text style={[styles.rowAction, styles.rowActionPrimary]}>Allow</Text>
+              </Pressable>
+            </View>
+          )}
           <View style={[styles.row, styles.rowDivider]}>
             <View style={[styles.rowText, dim]}>
               <Text style={styles.rowLabel}>Email</Text>

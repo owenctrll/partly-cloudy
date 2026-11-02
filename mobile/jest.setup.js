@@ -24,6 +24,18 @@ jest.mock('@react-native-firebase/auth', () => {
   };
 });
 
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(() => Promise.resolve('test-push-token')),
+  deleteToken: jest.fn(() => Promise.resolve()),
+  hasPermission: jest.fn(() => Promise.resolve(1)),
+  onTokenRefresh: jest.fn(() => jest.fn()),
+  onMessage: jest.fn(() => jest.fn()),
+  onNotificationOpenedApp: jest.fn(() => jest.fn()),
+  getInitialNotification: jest.fn(() => Promise.resolve(null)),
+  setBackgroundMessageHandler: jest.fn(),
+}));
+
 // SafeAreaProvider waits for the phone's screen edges before drawing
 // anything, which never come under Jest; the library's mock gives it some.
 jest.mock('react-native-safe-area-context', () =>

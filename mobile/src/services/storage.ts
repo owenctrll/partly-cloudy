@@ -8,6 +8,8 @@ export const STORAGE_KEYS = {
   themePreference: 'settings.themePreference',
   notifications: 'settings.notifications',
   dashboard: 'settings.dashboard',
+  askedForNotifications: 'settings.askedForNotifications',
+  deviceId: 'push.deviceId',
 };
 
 export async function loadJSON<T>(key: string): Promise<T | null> {

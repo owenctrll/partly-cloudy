@@ -1,4 +1,5 @@
 import { PermissionsAndroid } from 'react-native';
+import { oneAtATime } from '../utils/permissionPrompts';
 import Geolocation from '@react-native-community/geolocation';
 import type { SavedLocation } from '../types';
 
@@ -24,7 +25,9 @@ export async function hasLocationPermission(): Promise<boolean> {
 
 /** Shows Android's permission prompt, which lets the user pick approximate or precise. */
 export async function requestLocationPermission(): Promise<LocationPermission> {
-  const result = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+  const result = await oneAtATime(() =>
+    PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]),
+  );
   const values = Object.values(result);
   if (values.includes(PermissionsAndroid.RESULTS.GRANTED)) return 'granted';
   if (values.includes(PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN)) return 'blocked';

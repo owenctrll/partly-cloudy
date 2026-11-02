@@ -21,6 +21,7 @@ import {
   getIdToken as firebaseGetIdToken,
 } from '@react-native-firebase/auth';
 import { API_BASE_URL } from '../constants/api';
+import { stopPushOnThisDevice } from './pushNotifications';
 
 // Import the NotificationSettings type structure from the types file.
 import type { NotificationSettings } from '../types';
@@ -75,6 +76,10 @@ export const signOut = async () => {
   // Tells Firebase to end the current authentication session.
   // After this finishes, auth().currentUser will be null.
   await firebaseSignOut(auth);
+
+  // Not awaited: it can be slow with a bad signal, and the login screen
+  // shouldn't have to wait for it.
+  stopPushOnThisDevice();
 };
 
 
@@ -244,6 +249,7 @@ export const deleteAccount = async (password: string) => {
   }
 
   await firebaseDeleteUser(user);
+  stopPushOnThisDevice();
 };
 
 // Words for the delete account form. Anything unexpected gets the general
@@ -320,6 +326,30 @@ export const updateNotificationSettings = async (
       responseData.message ||
       `Could not save notification settings (${response.status}).`,
     );
+  }
+};
+
+// Tells the backend where to send this user's push notifications.
+export const registerDeviceToken = async (
+  deviceId: string,
+  fcmToken: string,
+): Promise<void> => {
+  const token = await getIdToken();
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me/device-token`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ deviceId, fcmToken }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Could not register this device (${response.status}).`);
   }
 };
 
