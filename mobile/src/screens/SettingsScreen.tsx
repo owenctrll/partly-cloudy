@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
@@ -13,6 +13,8 @@ import type { AlertLevel } from '../utils/alertLevel';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { version as appVersion } from '../../package.json';
+// useFocusEffect runs code when this screen becomes active.
+import { useFocusEffect } from '@react-navigation/native';
 
 // SPRINT 3: settings layout + notification preferences.
 //
@@ -52,6 +54,12 @@ export function SettingsScreen({ navigation, route }: Props) {
   const styles = useThemedStyles(makeStyles, tint);
   const {
     settings,
+    loading: loadingNotifications,
+    saving: savingNotifications,
+    dirty: notificationsDirty,
+    saveError: notificationError,
+    loadSettings,
+    saveSettings,
     setEnabled,
     setNotifyFor,
     setChannel,
@@ -98,6 +106,82 @@ export function SettingsScreen({ navigation, route }: Props) {
     }
   };
   const { locations } = useLocations();
+
+  // Keep the latest context functions available to navigation and app-state
+  // listeners without having to recreate those listeners on every render.
+  const loadSettingsRef = useRef(loadSettings);
+  const saveSettingsRef = useRef(saveSettings);
+
+  // Update the refs whenever the context provides new function references.
+  useEffect(() => {
+    loadSettingsRef.current = loadSettings;
+    saveSettingsRef.current = saveSettings;
+  }, [loadSettings, saveSettings]);
+
+  // Load preferences whenever the user opens the Settings screen.
+  // useFocusEffect runs on screen focus, including when returning to Settings.
+  useFocusEffect(
+    useCallback(() => {
+      loadSettingsRef.current();
+    }, []),
+  );
+
+  // Track whether a navigation action is already waiting for a save.
+  const leavingRef = useRef(false);
+
+  // Save preferences before allowing the user to leave Settings.
+  // This catches both the custom Back button and Android hardware Back.
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', event => {
+      // Allow navigation if there are no unsaved changes or a save
+      // has already completed and navigation is being continued.
+      if (!notificationsDirty || leavingRef.current) {
+        return;
+      }
+
+      // Pause navigation until the save request finishes.
+      event.preventDefault();
+      leavingRef.current = true;
+
+      saveSettingsRef.current().then(saved => {
+        if (saved) {
+          // Continue with the original Back/navigation action.
+          navigation.dispatch(event.data.action);
+        } else {
+          // Keep the user on Settings so their changes can be retried.
+          leavingRef.current = false;
+
+          Alert.alert(
+            'Couldn’t save notification settings',
+            'Your changes are still here. Please try saving again before leaving.',
+          );
+        }
+      });
+    });
+
+    return unsubscribe;
+  }, [navigation, notificationsDirty]);
+
+  // Attempt to save notification changes when the app moves
+  // from the foreground into the background.
+  useEffect(() => {
+    let previousState = AppState.currentState;
+
+    const subscription = AppState.addEventListener('change', nextState => {
+      const goingToBackground =
+        previousState === 'active' &&
+        (nextState === 'inactive' || nextState === 'background');
+
+      if (goingToBackground) {
+        saveSettingsRef.current();
+      }
+
+      previousState = nextState;
+    });
+
+    return () => subscription.remove();
+  }, []);
+
   const notificationsOff = !settings.enabled;
 
   // Dark surfaces would hide the thumb, so use the light text color there.
@@ -252,6 +336,33 @@ export function SettingsScreen({ navigation, route }: Props) {
       {/* NOTIFICATIONS */}
       <View style={styles.section}>
         <Text style={styles.sectionLabel} accessibilityRole="header">Notifications</Text>
+        
+        {/* Show the status of notification preferences retrieved or saved
+          through the backend. These messages do not affect other settings. */}
+        {loadingNotifications && (
+          <Text style={styles.sectionCaption}>
+            Loading notification preferences…
+          </Text>
+        )}
+
+        {savingNotifications && (
+          <Text style={styles.sectionCaption}>
+            Saving notification preferences…
+          </Text>
+        )}
+
+        {notificationsDirty && !savingNotifications && (
+          <Text style={styles.sectionCaption}>
+            Changes will be saved when you leave Settings.
+          </Text>
+        )}
+
+        {notificationError && (
+          <Text style={[styles.sectionCaption, styles.warningCaption]}>
+            {notificationError}
+          </Text>
+        )}
+        
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.rowText}>

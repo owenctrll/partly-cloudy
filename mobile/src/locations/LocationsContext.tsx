@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { addLocation, fetchLocations, type LocationSearchResult } from '../services/locations';
 import type { SavedLocation } from '../types';
+import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 
 // The signed-in user's saved locations from GET /api/locations, shared by
 // the dashboard, detail, search, and settings screens. Mounted inside the
@@ -28,6 +29,30 @@ export function LocationsProvider({ children }: { children: React.ReactNode }) {
   const [locations, setLocations] = useState<SavedLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+
+  // Access notification preferences so they stay synchronized
+  // whenever the user's saved locations change.
+  const { syncLocations } = useNotificationSettings();
+
+  // Keep the latest synchronization function available to async operations.
+  const syncLocationsRef = React.useRef(syncLocations);
+
+  useEffect(() => {
+    syncLocationsRef.current = syncLocations;
+  }, [syncLocations]);
+
+  // Persist notification preferences whenever the saved-location list changes.
+  // This works even when the user never opens the Settings screen.
+  useEffect(() => {
+    if (!loading) {
+      syncLocations(locations).catch(error => {
+        console.warn(
+          'Could not synchronize location notification settings',
+          error,
+        );
+      });
+    }
+  }, [locations, loading, syncLocations]);
 
   const reload = useCallback(async () => {
     try {

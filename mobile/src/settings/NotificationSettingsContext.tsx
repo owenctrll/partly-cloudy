@@ -1,31 +1,54 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { loadJSON, saveJSON, STORAGE_KEYS } from '../services/storage';
-import { AlertSeverity, NotificationChannel, NotificationSettings, SavedLocation } from '../types';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+
+// Import Firebase Authentication functions.
+// We use these to detect when someone signs in, signs out,
+// or switches accounts.
+import {
+  getAuth,
+  onAuthStateChanged,
+} from '@react-native-firebase/auth';
+
+// Import the functions that communicate with the backend.
+// These retrieve and save notification preferences in Firestore.
+import {
+  fetchNotificationSettings,
+  updateNotificationSettings,
+} from '../services/auth';
+
+// Import the types used to describe notification preferences
+// and the saved locations associated with those preferences.
+import {
+  AlertSeverity,
+  NotificationChannel,
+  NotificationSettings,
+  SavedLocation,
+} from '../types';
+
+// Import the alert level type used by the notification settings.
 import type { AlertLevel } from '../utils/alertLevel';
 
-// Notification preferences, saved on this device. Nothing sends
-// notifications yet and the backend has no preferences endpoint, so for now
-// this only records what the user chose. Move to Firestore once that exists.
-
+// Default notification preferences used when a user has not saved
+// any settings yet. These also match the defaults provided by the backend.
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   enabled: true,
   notifyFor: 'prepare',
-  channels: { push: true, email: false },
+  channels: {
+    push: true,
+    email: false,
+  },
   locations: {},
 };
 
-interface NotificationSettingsContextValue {
-  settings: NotificationSettings;
-  setEnabled: (enabled: boolean) => void;
-  setNotifyFor: (level: AlertLevel) => void;
-  setChannel: (channel: NotificationChannel, enabled: boolean) => void;
-  setLocationEnabled: (locationId: string, enabled: boolean) => void;
-  isLocationEnabled: (location: SavedLocation) => boolean;
-}
-
-// Before alert levels, the setting was a minimum NWS severity. Severity
-// doesn't map exactly onto levels, so this keeps roughly the same amount of
-// notifications: Extreme was mostly warnings, Severe added watches.
+// Before alert levels were introduced, notification settings used
+// NWS severity values. This converts those older values to the
+// closest matching alert level so existing preferences are preserved.
 const NOTIFY_FOR_FROM_SEVERITY: Record<AlertSeverity, AlertLevel> = {
   extreme: 'act',
   severe: 'prepare',
@@ -33,63 +56,467 @@ const NOTIFY_FOR_FROM_SEVERITY: Record<AlertSeverity, AlertLevel> = {
   minor: 'aware',
 };
 
-type StoredSettings = Partial<NotificationSettings> & { minimumSeverity?: AlertSeverity };
+// The backend may return older settings that still contain minimumSeverity.
+// This type allows us to handle that field while converting to the new format.
+type StoredSettings = Partial<NotificationSettings> & {
+  minimumSeverity?: AlertSeverity;
+};
 
-/** Settings as saved on the phone, merged over the defaults and moved to the current shape. */
-export function readStoredSettings(stored: StoredSettings): NotificationSettings {
-  // Settings added in later versions still get their default.
+// Converts settings received from the backend into the current format.
+// Any missing settings are filled in with their default values.
+export function readStoredSettings(
+  stored: StoredSettings,
+): NotificationSettings {
+  // Separate the older minimumSeverity field from the current settings.
+  // We only want to use its value for the conversion below.
   const { minimumSeverity, ...rest } = stored;
+
   return {
+    // Start with the default settings so every preference has a value.
     ...DEFAULT_NOTIFICATION_SETTINGS,
+
+    // If the older minimumSeverity field exists, convert it to
+    // the equivalent alert level used by the current app.
     ...(minimumSeverity && NOTIFY_FOR_FROM_SEVERITY[minimumSeverity]
       ? { notifyFor: NOTIFY_FOR_FROM_SEVERITY[minimumSeverity] }
       : {}),
+
+    // Apply the settings received from the backend.
+    // These values take priority over the defaults.
     ...rest,
-    channels: { ...DEFAULT_NOTIFICATION_SETTINGS.channels, ...stored.channels },
+
+    // Merge the channel settings separately so missing values
+    // still use their defaults instead of becoming undefined.
+    channels: {
+      ...DEFAULT_NOTIFICATION_SETTINGS.channels,
+      ...stored.channels,
+    },
+
+    // Store each location's notification preference using its ID.
     locations: { ...stored.locations },
   };
 }
 
-const NotificationSettingsContext = createContext<NotificationSettingsContextValue | null>(null);
+// These are the settings and functions that other components
+// can access through the useNotificationSettings() hook.
+interface NotificationSettingsContextValue {
+  settings: NotificationSettings;
 
-export function NotificationSettingsProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
-  // Don't save until the stored copy has loaded, or the defaults would
-  // overwrite it on launch.
-  const [loaded, setLoaded] = useState(false);
+  // Track whether preferences are currently loading or saving.
+  loading: boolean;
+  saving: boolean;
 
+  // Indicates whether the user has made changes that are not saved yet.
+  dirty: boolean;
+
+  // Stores an error message if loading or saving fails.
+  saveError: string | null;
+
+  // Functions used to retrieve and save preferences through the backend.
+  loadSettings: () => Promise<void>;
+  saveSettings: () => Promise<boolean>;
+
+  // Functions used by the Settings screen to change individual preferences.
+  setEnabled: (enabled: boolean) => void;
+  setNotifyFor: (level: AlertLevel) => void;
+  setChannel: (channel: NotificationChannel, enabled: boolean) => void;
+  setLocationEnabled: (locationId: string, enabled: boolean) => void;
+  // Synchronizes notification preferences with the user's complete
+  // list of saved locations.
+  syncLocations: (locations: SavedLocation[]) => Promise<void>;
+
+  // Checks whether notifications are enabled for a particular location.
+  isLocationEnabled: (location: SavedLocation) => boolean;
+}
+
+// Create the context that allows notification preferences
+// to be shared between components without passing them through props.
+const NotificationSettingsContext =
+  createContext<NotificationSettingsContextValue | null>(null);
+
+export function NotificationSettingsProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // Store the current notification preferences.
+  // Changes are kept in React state until the user saves them.
+  const [settings, setSettings] = useState<NotificationSettings>(
+    DEFAULT_NOTIFICATION_SETTINGS,
+  );
+
+  // Track the status of backend requests so the screen
+  // can show loading or saving feedback when needed.
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Tracks whether the current preferences have unsaved changes.
+  // This helps us avoid sending unnecessary requests to the backend.
+  const [dirty, setDirty] = useState(false);
+
+  // Store an error message if a request fails.
+  // Keeping the message allows the Settings screen to display the problem.
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // A revision number that increases whenever the user changes a setting.
+  // We use it to detect whether additional edits happen during a save request.
+  const revisionRef = useRef(0);
+
+  // Tracks whether a save request is already running.
+  // A ref updates immediately, which helps prevent duplicate save requests.
+  const savingRef = useRef(false);
+
+  // Keep a current copy of the settings outside React's render cycle.
+  // This lets asynchronous functions access the latest values.
+  const settingsRef = useRef(settings);
+
+  // Track whether notification preferences have been retrieved
+  // from the backend for the current signed-in user.
+  const hasLoadedSettingsRef = useRef(false);
+
+  // Keep the latest saved locations available while preferences load.
+  const savedLocationsRef = useRef<SavedLocation[]>([]);
+
+  // Keep location synchronization requests in order so a newer
+  // location list cannot be overwritten by an older request.
+  const locationSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Update the ref whenever the settings change.
+  // This keeps it synchronized with the React state.
   useEffect(() => {
-    loadJSON<StoredSettings>(STORAGE_KEYS.notifications).then(stored => {
-      if (stored) setSettings(readStoredSettings(stored));
-      setLoaded(true);
+    settingsRef.current = settings;
+  }, [settings]);
+
+  // Listen for changes to the signed-in Firebase account.
+  // This prevents one user's notification preferences from carrying
+  // over when another user signs in on the same device.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(getAuth(), () => {
+      // Increase the revision so an older request cannot treat
+      // the previous account's settings as the current version.
+      revisionRef.current += 1;
+
+      // Reset the preferences and request status for the new account.
+      // The correct preferences will be retrieved when Settings opens.
+      settingsRef.current = DEFAULT_NOTIFICATION_SETTINGS;
+      setSettings(DEFAULT_NOTIFICATION_SETTINGS);
+      setDirty(false);
+      setSaveError(null);
+      setLoading(false);
+      setSaving(false);
+      savingRef.current = false;
+      hasLoadedSettingsRef.current = false;
+      savedLocationsRef.current = [];
     });
+
+    // Remove the Firebase listener when the provider is unmounted.
+    return unsubscribe;
   }, []);
 
-  useEffect(() => {
-    if (loaded) saveJSON(STORAGE_KEYS.notifications, settings);
-  }, [loaded, settings]);
+  // Retrieve the signed-in user's notification preferences from the backend.
+  // The Settings screen will call this when it opens.
+  const loadSettings = async (): Promise<void> => {
+    // Do not load over unsaved changes or while a save is running.
+    // Otherwise, the response could overwrite changes the user just made.
+    if (dirty || savingRef.current) {
+      return;
+    }
 
+    // Remember which version of the settings existed when loading started.
+    // If anything changes during the request, we will not overwrite it.
+    const startingRevision = revisionRef.current;
+
+    setLoading(true);
+    setSaveError(null);
+    
+    try {
+      // Request the saved preferences from the backend.
+      // The auth service automatically includes the Firebase ID token.
+      const response = await fetchNotificationSettings();
+
+      // Convert the response to the current settings format
+      // and fill in any missing default values.
+      const normalized = readStoredSettings(response);
+
+       // Do not overwrite any changes made while the request was running.
+      if (
+        revisionRef.current !== startingRevision ||
+        savingRef.current
+      ) {
+        return;
+      }
+
+      // Start with the preferences stored in the backend.
+      const updatedLocations: Record<string, boolean> = {};
+
+      // Match those preferences against every saved location.
+      // Existing preferences are preserved; missing ones receive defaults.
+      savedLocationsRef.current.forEach(location => {
+        updatedLocations[location.id] =
+          normalized.locations[location.id] ??
+          location.notificationsEnabled ??
+          true;
+      });
+
+      // Check whether the backend was missing any saved locations
+      // or contained locations that have since been deleted.
+      const currentIds = Object.keys(normalized.locations);
+      const updatedIds = Object.keys(updatedLocations);
+
+      const locationsChanged =
+        currentIds.length !== updatedIds.length ||
+        updatedIds.some(
+          id => normalized.locations[id] !== updatedLocations[id],
+        );
+
+      const mergedSettings: NotificationSettings = {
+        ...normalized,
+        locations: updatedLocations,
+      };
+
+      // Store the complete settings object.
+      revisionRef.current += 1;
+      settingsRef.current = mergedSettings;
+      setSettings(mergedSettings);
+
+      // If reconciliation changed the location map, save it the next
+      // time the user leaves Settings.
+      setDirty(locationsChanged);
+
+      // The backend preferences have now been successfully retrieved.
+      hasLoadedSettingsRef.current = true;
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not load notification settings.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Save all notification preferences together in one backend request.
+  // This will be called when the user leaves Settings or the app backgrounds.
+  const saveSettings = async (): Promise<boolean> => {
+    // If nothing has changed, there is no need to send a request.
+    if (!dirty) {
+      return true;
+    }
+
+    // Prevent another save from starting while one is already running.
+    if (savingRef.current) {
+      return false;
+    }
+
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
+
+    // Keep a copy of the settings being saved and their revision number.
+    // This lets us identify any newer changes made during the request.
+    const settingsToSave = settingsRef.current;
+    const savedRevision = revisionRef.current;
+
+    try {
+      // Send the complete notification preferences object to the backend.
+      // The backend saves it under the signed-in user's Firestore document.
+      await updateNotificationSettings(settingsToSave);
+
+      // Only mark the settings as saved if the user has not made
+      // additional changes since this request started.
+      if (revisionRef.current === savedRevision) {
+        setDirty(false);
+      }
+
+      return true;
+    } catch (error) {
+      // Keep the user's changes if saving fails.
+      // The dirty flag remains true so another save can be attempted.
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not save notification settings.',
+      );
+
+      return false;
+    } finally {
+      // Allow another save attempt after the current request finishes.
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  // Update the temporary notification preferences without contacting
+  // the backend. The user can change multiple settings before saving.
+  const updateDraft = (
+    updater: (previous: NotificationSettings) => NotificationSettings,
+  ) => {
+    // Record that a newer version of the settings now exists.
+    revisionRef.current += 1;
+
+    // Mark the preferences as unsaved and clear any previous error.
+    setDirty(true);
+    setSaveError(null);
+
+    // Update the selected preference while keeping all other values.
+    setSettings(previous => updater(previous));
+  };
+
+  // Keep notification preferences synchronized with saved locations
+  // and persist location additions or removals immediately.
+  const syncLocations = (savedLocations: SavedLocation[]): Promise<void> => {
+    // Keep the latest location list available to pending requests.
+    savedLocationsRef.current = savedLocations;
+
+    // Queue requests so rapid additions or deletions are processed in order.
+    const syncRequest = locationSyncQueueRef.current.then(async () => {
+      // Retrieve the backend preferences if they have not loaded yet.
+      // This allows location changes to work even if Settings was never opened.
+      if (!hasLoadedSettingsRef.current) {
+        const response = await fetchNotificationSettings();
+        const normalized = readStoredSettings(response);
+
+        settingsRef.current = normalized;
+        setSettings(normalized);
+        hasLoadedSettingsRef.current = true;
+      }
+
+      // Use the latest settings so other notification preferences
+      // are preserved when the location list changes.
+      const previous = settingsRef.current;
+      const updatedLocations: Record<string, boolean> = {};
+
+      // Preserve existing preferences and assign defaults to new locations.
+      savedLocationsRef.current.forEach(location => {
+        updatedLocations[location.id] =
+          previous.locations[location.id] ??
+          location.notificationsEnabled ??
+          true;
+      });
+
+     // Check whether any locations were added or removed.
+      const currentIds = Object.keys(previous.locations);
+      const updatedIds = Object.keys(updatedLocations);
+
+      const unchanged =
+        currentIds.length === updatedIds.length &&
+        updatedIds.every(
+          id => previous.locations[id] === updatedLocations[id],
+        );
+
+      // There is nothing to save if the location preferences already match.
+      if (unchanged) {
+        return;
+      }
+
+      const updatedSettings: NotificationSettings = {
+        ...previous,
+        locations: updatedLocations,
+      };
+
+      // Update the local settings immediately so the UI stays current.
+      revisionRef.current += 1;
+      const currentRevision = revisionRef.current;
+
+      settingsRef.current = updatedSettings;
+      setSettings(updatedSettings);
+      setDirty(true);
+      setSaveError(null);
+
+     try {
+        // Save the complete notification settings object to the backend.
+        await updateNotificationSettings(updatedSettings);
+
+        // Only mark the settings as saved if no newer changes occurred.
+        if (revisionRef.current === currentRevision) {
+          setDirty(false);
+        }
+      } catch (error) {
+        // Keep the updated preferences locally so they can be retried.
+        setSaveError(
+          error instanceof Error
+            ? error.message
+            : 'Could not save location notification settings.',
+        );
+
+        throw error;
+      }
+    });
+
+    // Keep the queue usable even if one request fails.
+    locationSyncQueueRef.current = syncRequest.catch(() => {});
+
+    return syncRequest;
+  };
+
+  // Make the current preferences and their update functions
+  // available to the rest of the app through the context.
   const value = useMemo<NotificationSettingsContextValue>(
     () => ({
       settings,
-      setEnabled: enabled => setSettings(prev => ({ ...prev, enabled })),
-      setNotifyFor: notifyFor => setSettings(prev => ({ ...prev, notifyFor })),
+      loading,
+      saving,
+      dirty,
+      saveError,
+      loadSettings,
+      saveSettings,
+
+      // Enable or disable all notifications without changing
+      // the user's other notification preferences.
+      setEnabled: enabled =>
+        updateDraft(previous => ({ ...previous, enabled })),
+
+      // Change which alert level the user wants to receive.
+      setNotifyFor: notifyFor =>
+        updateDraft(previous => ({ ...previous, notifyFor })),
+
+      // Enable or disable a delivery channel while preserving the other.
       setChannel: (channel, enabled) =>
-        setSettings(prev => ({ ...prev, channels: { ...prev.channels, [channel]: enabled } })),
+        updateDraft(previous => ({
+          ...previous,
+          channels: { ...previous.channels, [channel]: enabled },
+        })),
+
+      // Enable or disable notifications for a specific saved location.
+      // The location ID identifies the preference in the settings object.
       setLocationEnabled: (locationId, enabled) =>
-        setSettings(prev => ({ ...prev, locations: { ...prev.locations, [locationId]: enabled } })),
-      isLocationEnabled: location => settings.locations[location.id] ?? location.notificationsEnabled,
+        updateDraft(previous => ({
+          ...previous,
+          locations: {
+            ...previous.locations,
+            [locationId]: enabled,
+          },
+        })),
+
+      syncLocations,
+
+      // Use the saved preference when available.
+      // Otherwise, use the location's default notification setting.
+      isLocationEnabled: location =>
+        settings.locations[location.id] ?? location.notificationsEnabled,
     }),
-    [settings],
+    [settings, loading, saving, dirty, saveError, syncLocations],
   );
 
+  // Provide the context value to all child components.
   return (
-    <NotificationSettingsContext.Provider value={value}>{children}</NotificationSettingsContext.Provider>
+    <NotificationSettingsContext.Provider value={value}>
+      {children}
+    </NotificationSettingsContext.Provider>
   );
 }
 
+// Allows components to access notification preferences and functions.
+// Throws an error if the hook is used outside the provider.
 export function useNotificationSettings(): NotificationSettingsContextValue {
-  const ctx = useContext(NotificationSettingsContext);
-  if (!ctx) throw new Error('useNotificationSettings must be used inside <NotificationSettingsProvider>');
-  return ctx;
+  const context = useContext(NotificationSettingsContext);
+
+  if (!context) {
+    throw new Error(
+      'useNotificationSettings must be used inside <NotificationSettingsProvider>',
+    );
+  }
+
+  return context;
 }

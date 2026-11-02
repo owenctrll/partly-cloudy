@@ -19,6 +19,9 @@ import {
 } from '@react-native-firebase/auth';
 import { API_BASE_URL } from '../constants/api';
 
+// Import the NotificationSettings type structure from the types file.
+import type { NotificationSettings } from '../types';
+
 // Get the Firebase Authentication instance for the default Firebase app.
 const auth = getAuth();
 
@@ -204,6 +207,66 @@ export const updateBackendDisplayName = async (displayName: string) => {
   if (!response.ok) {
     const responseData = await response.json().catch(() => ({}));
     throw new Error(responseData.message || `Could not update name (${response.status}).`);
+  }
+};
+
+// Gets the signed-in user's notification settings from Firestore.
+export const fetchNotificationSettings = async (): Promise<NotificationSettings> => {
+  // Get the Firebase ID token to authenticate the request.
+  const token = await getIdToken();
+
+  // Ask the backend for this user's saved notification settings.
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me/notification-settings`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  // If the request failed, report the error.
+  if (!response.ok) {
+    const responseData = await response.json().catch(() => ({}));
+    throw new Error(
+      responseData.message ||
+      `Could not load notification settings (${response.status}).`,
+    );
+  }
+
+  // Return the settings received from the backend.
+  return (await response.json()) as NotificationSettings;
+};
+
+
+// Saves the user's complete notification settings to Firestore.
+export const updateNotificationSettings = async (
+  settings: NotificationSettings,
+): Promise<void> => {
+  // Get the Firebase ID token to authenticate the request.
+  const token = await getIdToken();
+
+  // Send all notification settings to the backend.
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me/notification-settings`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(settings),
+    },
+  );
+
+  // If the backend rejected the request, report the error.
+  if (!response.ok) {
+    const responseData = await response.json().catch(() => ({}));
+    throw new Error(
+      responseData.message ||
+      `Could not save notification settings (${response.status}).`,
+    );
   }
 };
 
