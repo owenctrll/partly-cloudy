@@ -1,8 +1,9 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { AlertDetailCard } from '../src/components/AlertDetailCard';
 import { AlsoActiveAlerts } from '../src/components/AlsoActiveAlerts';
+import { lightColors } from '../src/constants/theme';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import { parseAlertDescription, splitWatchCoverage } from '../src/utils/alertText';
 import type { WeatherAlert } from '../src/types';
@@ -42,6 +43,23 @@ const press = async (renderer: ReactTestRenderer.ReactTestRenderer, label: strin
   )[0];
   await ReactTestRenderer.act(async () => target.props.onPress());
 };
+
+describe('color follows the level, not the NWS severity', () => {
+  const borderOf = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+    StyleSheet.flatten(renderer.root.findAllByType(View)[0].props.style).borderColor;
+
+  test.each([
+    ['Tornado Warning', 'extreme'],
+    ['Tornado Watch', 'severe'],
+    ['Special Weather Statement', 'moderate'],
+  ] as const)('%s', async (headline, key) => {
+    // Every one rated Extreme, as NWS rated today's Tornado Watch.
+    const renderer = await render(
+      <AlertDetailCard alert={{ ...watch, headline, severity: 'extreme' }} place="Stillwater" />,
+    );
+    expect(borderOf(renderer)).toBe(lightColors.severity[key]);
+  });
+});
 
 describe('a watch that only lists places', () => {
   test('explains itself and says what to do, labeled as general advice', async () => {

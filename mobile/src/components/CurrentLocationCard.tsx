@@ -3,7 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import type { CurrentLocationState } from '../locations/useCurrentLocation';
-import { alertLevel } from '../utils/alertLevel';
+import { alertColorKey, alertLevel  } from '../utils/alertLevel';
 import { alertEnds, formatUntil } from '../utils/alertTime';
 import { AlertLevelIcon } from './AlertBadge';
 import { SkyCard, skyText } from './SkyCard';
@@ -56,7 +56,7 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
           <View style={styles.alertRow}>
             <AlertLevelIcon
               level={alertLevel(alert.headline)}
-              color={colors.severity[alert.severity]}
+              color={colors.severity[alertColorKey(alert.headline)]}
               cutout={colors.surface}
               size={16}
             />

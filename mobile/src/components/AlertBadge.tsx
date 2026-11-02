@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { radius, typography } from '../constants/theme';
 import { useTheme } from '../theme/ThemeContext';
-import { ALERT_LEVELS, AlertLevel, alertLevel } from '../utils/alertLevel';
+import { ALERT_LEVELS, AlertLevel, alertColorKey, alertLevel } from '../utils/alertLevel';
 import type { WeatherAlert } from '../types';
 
 // Each alert level has its own shape and word as well as its color, so it
@@ -48,13 +48,13 @@ export function AlertLevelIcon({ level, color, cutout = 'transparent', size = 15
 }
 
 /**
- * The level as a small badge: filled in the severity color for Take action,
+ * The level as a small badge: filled in the level's color for Take action,
  * outlined for Be prepared, plain text for Be aware.
  */
-export function AlertBadge({ alert }: { alert: Pick<WeatherAlert, 'headline' | 'severity'> }) {
+export function AlertBadge({ alert }: { alert: Pick<WeatherAlert, 'headline'> }) {
   const { colors } = useTheme();
   const level = alertLevel(alert.headline);
-  const color = colors.severity[alert.severity];
+  const color = colors.severity[alertColorKey(alert.headline)];
   const { label } = ALERT_LEVELS[level];
 
   if (level === 'act') {

@@ -25,6 +25,15 @@ export function alertLevel(event: string): AlertLevel {
   return 'aware';
 }
 
+// An alert's color comes from its level too, so a watch never looks like a
+// warning. NWS rates a Tornado Watch "Extreme", the same as a Tornado Warning,
+// but only one of them means take shelter now. These name colors in the theme.
+const LEVEL_COLOR = { act: 'extreme', prepare: 'severe', aware: 'moderate' } as const;
+
+export function alertColorKey(event: string) {
+  return LEVEL_COLOR[alertLevel(event)];
+}
+
 const LEVEL_RANK: Record<AlertLevel, number> = { act: 0, prepare: 1, aware: 2 };
 
 /** Whether an alert at `level` gets a notification when the user chose `notifyFor`. */

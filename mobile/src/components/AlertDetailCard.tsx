@@ -5,6 +5,7 @@ import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { alertEnds, describeWhen, hasTime, timeLeft } from '../utils/alertTime';
 import { sentenceCaseLabel } from '../utils/alertText';
 import { alertGuidance } from '../utils/alertGuidance';
+import { alertColorKey } from '../utils/alertLevel';
 import type { AlertCoverage, AlertSection, WeatherAlert } from '../types';
 import { Chevron } from './Chevron';
 import { AlertBadge } from './AlertBadge';
@@ -36,7 +37,8 @@ export function AlertDetailCard({ alert, place, showExplainer = true, showHeader
   const styles = useThemedStyles(makeStyles);
   const [full, setFull] = useState(false);
 
-  const color = colors.severity[alert.severity];
+  const colorKey = alertColorKey(alert.headline);
+  const color = colors.severity[colorKey];
   const ends = alertEnds(alert);
   const left = timeLeft(alert.effective, ends);
   const lead = leadSection(alert.sections);
@@ -58,7 +60,7 @@ export function AlertDetailCard({ alert, place, showExplainer = true, showHeader
     (!!happening && !!lead);
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.severitySoft[alert.severity], borderColor: color }]}>
+    <View style={[styles.card, { backgroundColor: colors.severitySoft[colorKey], borderColor: color }]}>
       {showHeader && (
         <>
           <AlertBadge alert={alert} />
