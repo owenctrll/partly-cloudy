@@ -49,6 +49,7 @@ export function DashboardScreen() {
   const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
+  const [allAlerts, setAllAlerts] = useState<Record<string, WeatherAlert[]>>({});
   const [failedCount, setFailedCount] = useState(0);
   const [alertsLoaded, setAlertsLoaded] = useState(false);
   const [weather, setWeather] = useState<Record<string, LocationWeather>>({});
@@ -59,6 +60,7 @@ export function DashboardScreen() {
   const loadAlerts = useCallback(async () => {
     const result = await fetchTopAlerts(locations);
     setAlerts(result.alerts);
+    setAllAlerts(result.allAlerts);
     setFailedCount(result.failedCount);
     setAlertsLoaded(true);
   }, [locations]);
@@ -141,15 +143,15 @@ export function DashboardScreen() {
   const placeName = (loc: SavedLocation) => (loc.state ? `${loc.city}, ${loc.state}` : loc.city);
   const currentName = current.status === 'ready' ? placeName(current.location) : null;
   const currentIsSaved = currentName !== null && locations.some(loc => placeName(loc) === currentName);
-  const alertEntries: AlertEntry[] = locations
-    .filter(loc => alerts[loc.id])
-    .map(loc => ({
-      key: loc.id,
+  const alertEntries: AlertEntry[] = locations.flatMap(loc =>
+    (allAlerts[loc.id] ?? []).map(alert => ({
+      key: `${loc.id}-${alert.id}`,
       place: placeName(loc),
       isCurrentLocation: placeName(loc) === currentName,
-      alert: alerts[loc.id],
+      alert,
       onPress: () => openDetail(loc),
-    }));
+    })),
+  );
   // Matching by name isn't matching by place: the phone can be inside a
   // warning that doesn't reach the saved point with the same name, so the
   // current location's alert is added unless it's that same alert.
@@ -266,6 +268,7 @@ export function DashboardScreen() {
             snapshot={weather[item.id]?.snapshot}
             weatherLoading={weatherLoading}
             activeAlert={alerts[item.id]}
+            moreAlerts={Math.max((allAlerts[item.id]?.length ?? 0) - 1, 0)}
             isFavorite={isFavorite(item.id)}
             onPress={() => openDetail(item)}
           />

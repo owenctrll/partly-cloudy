@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { AlertDetailCard } from '../components/AlertDetailCard';
+import { AlsoActiveAlerts } from '../components/AlsoActiveAlerts';
 import { ForecastersTakeCard } from '../components/ForecastersTakeCard';
 import { Star } from '../components/Star';
 import { DailyForecastList } from '../components/DailyForecastList';
@@ -16,11 +17,11 @@ import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '
 import { SkyBackdrop } from '../components/SkyBackdrop';
 import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import { fetchAlertHistory, fetchWeather } from '../services/weather';
+import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useLocations } from '../locations/LocationsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
-import type { AlertHistoryEntry, LocationWeather } from '../types';
+import type { AlertHistoryEntry, LocationWeather, WeatherAlert } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
 // weather (current conditions, hourly and 7-day forecasts) are the live ones
@@ -41,7 +42,7 @@ const formatObservedAgo = (iso: string) => {
 };
 
 export function DetailScreen({ navigation, route }: Props) {
-    const { location, alert, isCurrentLocation } = route.params;
+    const { location, isCurrentLocation } = route.params;
     const { remove: removeLocation } = useLocations();
     const { isFavorite, toggleFavorite } = useDashboardSettings();
     const favorite = isFavorite(location.id);
@@ -66,6 +67,26 @@ export function DetailScreen({ navigation, route }: Props) {
             });
         return () => { cancelled = true; };
     }, [location, route.params.weather]);
+
+    // The alert passed in shows right away. Then every active alert loads, so a
+    // storm arriving now isn't hidden behind a longer watch.
+    const [alerts, setAlerts] = useState<WeatherAlert[]>(route.params.alert ? [route.params.alert] : []);
+    const [alertsFailed, setAlertsFailed] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        fetchActiveAlerts(location)
+            .then(result => {
+                if (cancelled) return;
+                setAlerts(result);
+                setAlertsFailed(false);
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setAlertsFailed(true);
+            });
+        return () => { cancelled = true; };
+    }, [location]);
+    const [alert, ...otherAlerts] = alerts;
 
     const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
     const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -161,7 +182,19 @@ export function DetailScreen({ navigation, route }: Props) {
             )}
 
             {/* The alert comes first: it's what this app is for. */}
-            {alert && <AlertDetailCard alert={alert} />}
+            {alert && (
+                <AlertDetailCard
+                    alert={alert}
+                    place={location.city}
+                    alsoActive={<AlsoActiveAlerts alerts={otherAlerts} place={location.city} />}
+                />
+            )}
+            {/* Never let a failed check read as "no alerts". */}
+            {alertsFailed && (
+                <Text style={styles.mutedSmall} accessibilityRole="alert">
+                    {alert ? 'Couldn’t check for other alerts.' : 'Couldn’t check for active alerts.'}
+                </Text>
+            )}
 
             {/* High on the screen but folded, so it doesn't push the rest down. */}
             <ForecastersTakeCard />

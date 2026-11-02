@@ -1,4 +1,5 @@
-import { cleanInstruction, parseAlertDescription, sentenceCaseLabel } from '../src/utils/alertText';
+import { cleanInstruction, parseAlertDescription, sentenceCaseLabel, splitWatchCoverage } from '../src/utils/alertText';
+import alerts from './fixtures/stillwater-2026-11-02-alerts.json';
 
 // Inputs are trimmed copies of real api.weather.gov alert descriptions.
 
@@ -178,4 +179,87 @@ test('section labels are shown in sentence case', () => {
   expect(sentenceCaseLabel('WHAT')).toBe('What');
   expect(sentenceCaseLabel('ADDITIONAL DETAILS')).toBe('Additional details');
   expect(sentenceCaseLabel(' PRECAUTIONARY/PREPAREDNESS ACTIONS')).toBe('Precautionary/preparedness actions');
+});
+
+describe('a real Tornado Watch (Stillwater, Nov 2 2026)', () => {
+  const watch = alerts['Tornado Watch'].description;
+
+  test('takes the county and city lists out of the description', () => {
+    const { description, coverage } = splitWatchCoverage(watch);
+    expect(description).not.toContain('CANADIAN');
+    expect(coverage?.summary).toBe('Covers 47 counties in Oklahoma and Texas');
+    expect(parseAlertDescription(description)).toEqual([
+      { text: 'The National Weather Service has issued Tornado Watch 701 in effect until 10 PM CST this evening.' },
+    ]);
+  });
+
+  test('keeps each county under its region, including the last in a row', () => {
+    const { groups } = splitWatchCoverage(watch).coverage!;
+    expect(groups[0]).toEqual({
+      label: 'Central Oklahoma',
+      names: [
+        'Canadian', 'Cleveland', 'Grady', 'Kingfisher', 'Lincoln', 'Logan',
+        'McClain', 'Oklahoma', 'Payne', 'Pottawatomie',
+      ],
+    });
+    expect(groups.find(group => group.label === 'Western Oklahoma')?.names).toContain('Roger Mills');
+    expect(groups.flatMap(group => group.names)).toHaveLength(47);
+  });
+
+  test('capitalizes the cities', () => {
+    const { cities } = splitWatchCoverage(watch).coverage!;
+    expect(cities).toEqual(expect.arrayContaining(['Stillwater', 'Oklahoma City', 'Sheppard AFB', 'Yukon']));
+    expect(cities).toHaveLength(95);
+    expect(cities.every(city => /^[A-Z]/.test(city))).toBe(true);
+  });
+
+  test('other alerts come back unchanged, with no coverage', () => {
+    const statement = alerts['Special Weather Statement'].description;
+    expect(splitWatchCoverage(statement)).toEqual({ description: statement });
+  });
+
+  test('says "1 county" and handles one state', () => {
+    const { coverage } = splitWatchCoverage(
+      'TORNADO WATCH 5\n\nIN KANSAS THIS WATCH INCLUDES 1 COUNTY\n\nIN EASTERN KANSAS\n\nJOHNSON',
+    );
+    expect(coverage?.summary).toBe('Covers 1 county in Kansas');
+  });
+
+  test('parishes aren’t called counties', () => {
+    const { coverage } = splitWatchCoverage(
+      'IN LOUISIANA THIS WATCH INCLUDES 2 PARISHES\n\nIN NORTHERN LOUISIANA\n\nCADDO                 BOSSIER',
+    );
+    expect(coverage?.summary).toBe('Covers 2 areas in Louisiana');
+    expect(coverage?.groups[0].names).toEqual(['Caddo', 'Bossier']);
+  });
+});
+
+test('a real Special Weather Statement reads cleanly', () => {
+  expect(parseAlertDescription(alerts['Special Weather Statement'].description)).toEqual([
+    {
+      text:
+        'At 131 PM CST, Doppler radar was tracking a strong thunderstorm 7 miles northeast of Coyle, ' +
+        'moving northeast at 40 mph.',
+    },
+    { label: 'HAZARD', text: 'Penny size hail.' },
+    { label: 'SOURCE', text: 'Radar indicated.' },
+    { label: 'IMPACT', text: 'Minor damage to outdoor objects is possible.' },
+    {
+      text:
+        'Locations impacted include: Stillwater, Perkins, Morrison, Glencoe, Tryon, Ripley, Quay, ' +
+        'Lake Carl Blackwell, and Ingalls.',
+    },
+  ]);
+});
+
+test('a table row’s end is a comma, like the gaps between its names', () => {
+  expect(parseAlertDescription('GRADY                 KINGFISHER\nLOGAN                 MCCLAIN')).toEqual([
+    { text: 'Grady, Kingfisher, Logan, McClain' },
+  ]);
+});
+
+test('state names and the NWS keep their capitals in all-caps sentences', () => {
+  expect(parseAlertDescription('THE NATIONAL WEATHER SERVICE ISSUED A TORNADO WATCH FOR NEW MEXICO AND THE REST OF THE AREA')).toEqual([
+    { text: 'The National Weather Service issued a Tornado Watch for New Mexico and the rest of the area' },
+  ]);
 });
