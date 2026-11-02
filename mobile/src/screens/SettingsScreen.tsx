@@ -5,10 +5,12 @@ import { fonts, radius, spacing, typography, ThemeColors } from '../constants/th
 import { Chevron } from '../components/Chevron';
 import { AlertLevelIcon } from '../components/AlertBadge';
 import { SkyBackdrop } from '../components/SkyBackdrop';
+import { DeleteAccountModal } from '../components/DeleteAccountModal';
+import { removeStored, STORAGE_KEYS } from '../services/storage';
 import { SkyTintProvider, ThemePreference, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
-import { fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
+import { deleteAccount, fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
 import type { AlertLevel } from '../utils/alertLevel';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -66,7 +68,8 @@ export function SettingsScreen({ navigation, route }: Props) {
     setLocationEnabled,
     isLocationEnabled,
   } = useNotificationSettings();
-  const { showCurrentLocation, setShowCurrentLocation } = useDashboardSettings();
+  const { showCurrentLocation, setShowCurrentLocation, clearFavorites } = useDashboardSettings();
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const user = getCurrentUser();
   // The sign-up name lives in the backend profile, not on the Firebase
   // account, so load it from there.
@@ -210,6 +213,15 @@ export function SettingsScreen({ navigation, route }: Props) {
         onPress: () => signOut().catch(e => Alert.alert('Couldn’t sign out', String(e))),
       },
     ]);
+  };
+
+  const handleDeleteAccount = async (password: string) => {
+    await deleteAccount(password);
+    // Favorites and the older notification choices are kept on the phone, so
+    // the backend can't remove them. Theme and location choices stay: they
+    // belong to the device, and the next account would want them too.
+    clearFavorites();
+    await removeStored(STORAGE_KEYS.notifications);
   };
 
   return (
@@ -492,7 +504,19 @@ export function SettingsScreen({ navigation, route }: Props) {
       >
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
+
+      {/* Quieter than Sign out, so the permanent choice isn't the obvious one. */}
+      <Pressable
+        onPress={() => setDeletingAccount(true)}
+        style={({ pressed }) => [styles.deleteAccountButton, pressed && styles.pressed]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.deleteAccountText}>Delete account</Text>
+      </Pressable>
     </ScrollView>
+    {deletingAccount && (
+      <DeleteAccountModal onCancel={() => setDeletingAccount(false)} onConfirm={handleDeleteAccount} />
+    )}
     </View>
     </SkyTintProvider>
   );
@@ -566,4 +590,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   signOutText: { ...typography.body, fontFamily: fonts.bold, color: colors.severity.extreme },
+  deleteAccountButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', marginTop: -spacing.sm },
+  deleteAccountText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
 });

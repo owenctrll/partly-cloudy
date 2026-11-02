@@ -27,3 +27,11 @@ export async function saveJSON(key: string, value: unknown): Promise<void> {
     console.warn(`Couldn't save ${key} to storage`, e);
   }
 }
+
+export async function removeStored(key: string): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(key);
+  } catch (e) {
+    console.warn(`Couldn't remove ${key} from storage`, e);
+  }
+}

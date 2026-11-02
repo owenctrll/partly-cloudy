@@ -13,6 +13,9 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  deleteUser as firebaseDeleteUser,
 
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
@@ -208,6 +211,56 @@ export const updateBackendDisplayName = async (displayName: string) => {
     const responseData = await response.json().catch(() => ({}));
     throw new Error(responseData.message || `Could not update name (${response.status}).`);
   }
+};
+
+// Permanently deletes the signed-in user's backend data and sign-in account.
+// On success, App.tsx's onAuthStateChanged swaps back to the login screen.
+export const deleteAccount = async (password: string) => {
+  const user = auth.currentUser;
+  if (!user?.email) {
+    throw new Error('No user is currently signed in.');
+  }
+
+  // Firebase only deletes an account after a recent sign-in. Checking the
+  // password first also means a wrong one stops before anything is removed.
+  await reauthenticateWithCredential(
+    user,
+    EmailAuthProvider.credential(user.email, password),
+  );
+
+  // The backend needs a valid token, so its data has to go before the Firebase
+  // account. If the second step fails, trying again still finishes the job,
+  // because a 404 here means the profile is already gone.
+  const token = await getIdToken();
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Could not delete backend user (${response.status}).`);
+  }
+
+  await firebaseDeleteUser(user);
+};
+
+// Words for the delete account form. Anything unexpected gets the general
+// message, since raw network and server errors don't help the person here.
+const DELETE_ACCOUNT_ERRORS: Record<string, string> = {
+  'auth/invalid-credential': 'That password isn’t right.',
+  'auth/wrong-password': 'That password isn’t right.',
+  'auth/too-many-requests': 'Too many attempts. Wait a moment and try again.',
+  'auth/network-request-failed': 'Couldn’t reach the server. Check your connection.',
+};
+
+export const deleteAccountErrorMessage = (error: unknown): string => {
+  const code = (error as { code?: string })?.code;
+  return (
+    (code && DELETE_ACCOUNT_ERRORS[code]) ||
+    'Couldn’t delete your account. Check your connection and try again.'
+  );
 };
 
 // Gets the signed-in user's notification settings from Firestore.
