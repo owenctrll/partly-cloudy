@@ -114,16 +114,19 @@ public class ForecastService {
         }
 
         /*
-        * Checks nearby stations and chooses the one with the best combination
-        * of available data, freshness, and distance.
+        * Uses the closest station with a recent report, because during a storm
+        * that's the one most likely to match what people are seeing. Storm
+        * reports often leave out wind or humidity, so those gaps are filled from
+        * the next closest stations instead of switching to a more complete
+        * report from farther away.
         */
-        private StationResult chooseBestStation(
+        StationResult chooseBestStation(
                 JsonNode features, double latitude, double longitude) {
 
                 if (!features.isArray() || features.isEmpty()) {
                         return null;
                 }
-                
+
                 List<StationCandidate> candidates = new ArrayList<>();
 
                 for (JsonNode feature : features) {
@@ -159,7 +162,6 @@ public class ForecastService {
                 }
 
                 StationResult best = null;
-                double bestScore = Double.NEGATIVE_INFINITY;
                 int checked = 0;
 
                 for (StationCandidate candidate : candidates) {
@@ -184,18 +186,25 @@ public class ForecastService {
                                         continue;
                                 }
 
-                                double score = scoreObservation(weather, candidate.distanceKm);
+                                StationResult report = new StationResult(
+                                        candidate.stationId,
+                                        candidate.distanceKm,
+                                        weather);
 
-                                if (score > bestScore) {
-                                        bestScore = score;
-                                        best = new StationResult(
-                                                candidate.stationId,
-                                                candidate.distanceKm,
-                                                weather);
+                                if (best == null) {
+                                        best = report;
+                                } else if (!hasHeadline(best.weather) && hasHeadline(weather)) {
+                                        // The card needs a temperature and a condition,
+                                        // so a report with both takes over. What the
+                                        // closer stations did report still gets used.
+                                        fillMissing(weather, best.weather);
+                                        best = report;
+                                } else {
+                                        fillMissing(best.weather, weather);
                                 }
 
-                                // Stop searching if this station has every required observation.
-                                if (countAvailableFields(weather) >= 6) {
+                                // Stop searching once nothing is left to fill.
+                                if (isComplete(best.weather)) {
                                         break;
                                 }
                         } catch (Exception e) {
@@ -208,32 +217,42 @@ public class ForecastService {
                 return best;
         }
 
-        /*
-        * Higher scores mean more useful measurements.
-        * Distance breaks ties in favor of closer stations.
-        */
-        private double scoreObservation(
-                CurrentWeather weather, double distanceKm) {
+        private boolean hasHeadline(CurrentWeather weather) {
+                return weather.getTemperature() != null
+                        && weather.getDescription() != null;
+        }
 
-                double score = 0;
+        // Wind direction isn't required: calm reports don't have one.
+        private boolean isComplete(CurrentWeather weather) {
+                return hasHeadline(weather)
+                        && weather.getHumidity() != null
+                        && weather.getWindSpeed() != null
+                        && weather.getPressure() != null
+                        && weather.getDewPoint() != null;
+        }
 
-                if (weather.getTemperature() != null) score += 3;
-                if (weather.getHumidity() != null) score += 2;
-                if (weather.getWindSpeed() != null) score += 2;
-                if (weather.getWindDirection() != null) score += 1;
-                if (weather.getPressure() != null) score += 2;
-                if (weather.getDewPoint() != null) score += 2;
-
-                if (weather.getDescription() != null
-                        && !weather.getDescription().isBlank()) {
-                        score += 1;
+        private void fillMissing(CurrentWeather target, CurrentWeather source) {
+                if (target.getTemperature() == null) {
+                        target.setTemperature(source.getTemperature());
                 }
-
-                // A small distance penalty favors the closer station when
-                // stations report the same amount of useful data.
-                score -= distanceKm * 0.01;
-
-                return score;
+                if (target.getDescription() == null) {
+                        target.setDescription(source.getDescription());
+                }
+                if (target.getHumidity() == null) {
+                        target.setHumidity(source.getHumidity());
+                }
+                if (target.getPressure() == null) {
+                        target.setPressure(source.getPressure());
+                }
+                if (target.getDewPoint() == null) {
+                        target.setDewPoint(source.getDewPoint());
+                }
+                // Speed and direction stay together so the wind shown is one
+                // station's wind. A calm report keeps its speed and no direction.
+                if (target.getWindSpeed() == null) {
+                        target.setWindSpeed(source.getWindSpeed());
+                        target.setWindDirection(source.getWindDirection());
+                }
         }
 
         private CurrentWeather parseCurrentWeather(JsonNode properties) {
@@ -515,7 +534,7 @@ public class ForecastService {
                 }
         }
 
-        private JsonNode getJson(String url) {
+        JsonNode getJson(String url) {
                 HttpHeaders headers = new HttpHeaders();
                 headers.set("User-Agent",
                         "PartlyCloudy/1.0 (your-email@example.com)");
@@ -593,10 +612,10 @@ public class ForecastService {
                 }
         }
 
-        private static class StationResult {
-                private final String stationId;
-                private final double distanceKm;
-                private final CurrentWeather weather;
+        static class StationResult {
+                final String stationId;
+                final double distanceKm;
+                final CurrentWeather weather;
 
                 private StationResult(
                         String stationId, double distanceKm, CurrentWeather weather) {
@@ -604,21 +623,5 @@ public class ForecastService {
                         this.distanceKm = distanceKm;
                         this.weather = weather;
                 }
-        }
-        private int countAvailableFields(CurrentWeather weather) {
-                int count = 0;
-
-                if (weather.getTemperature() != null) count++;
-                if (weather.getHumidity() != null) count++;
-                if (weather.getWindSpeed() != null) count++;
-                if (weather.getWindDirection() != null) count++;
-                if (weather.getPressure() != null) count++;
-                if (weather.getDewPoint() != null) count++;
-
-                if (weather.getDescription() != null && !weather.getDescription().isBlank()) {
-                        count++;
-                }
-
-                return count;
         }
 }
