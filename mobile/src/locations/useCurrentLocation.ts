@@ -35,8 +35,10 @@ export function useCurrentLocation() {
   // Bumped per load, so an older load that finishes late (a cached fix
   // still running when a refresh asks for a fresh one) can't overwrite it.
   const latestLoad = useRef(0);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  const load = useCallback(async (fresh = false) => {
+  const load = useCallback(async (fresh = false, background = false) => {
     const loadId = ++latestLoad.current;
     const stale = () => loadId !== latestLoad.current;
     if (!(await hasLocationPermission())) {
@@ -57,11 +59,22 @@ export function useCurrentLocation() {
         }),
       ]);
       if (stale()) return;
-      setState({ status: 'ready', location, weather, alert: alerts?.[0], alertsFailed: alerts === null });
+      setState(prev => ({
+        status: 'ready',
+        location,
+        weather,
+        // A failed check shouldn't hide a warning that was already showing.
+        alert: alerts ? alerts[0] : prev.status === 'ready' ? prev.alert : undefined,
+        alertsFailed: alerts === null,
+      }));
     } catch (e) {
       if (stale()) return;
       console.warn('Couldn’t load current location', e);
-      if (e instanceof OutsideUSError) setState({ status: 'outside-us' });
+      if (background && stateRef.current.status === 'ready' && !(e instanceof OutsideUSError)) {
+        // Nobody asked for this one, so a brief problem shouldn't replace the
+        // card with an error. Its alert may be out of date now, so it says so.
+        setState(prev => (prev.status === 'ready' ? { ...prev, alertsFailed: true } : prev));
+      } else if (e instanceof OutsideUSError) setState({ status: 'outside-us' });
       else if (e instanceof LocationUnavailableError) setState({ status: 'unavailable' });
       else setState({ status: 'failed' });
     }
@@ -89,8 +102,6 @@ export function useCurrentLocation() {
   }, [loaded, showCurrentLocation, load, requestPermission]);
 
   // Back from system settings: pick up a permission that was just allowed.
-  const stateRef = useRef(state);
-  stateRef.current = state;
   useEffect(() => {
     if (!showCurrentLocation) return;
     const subscription = AppState.addEventListener('change', next => {
@@ -107,6 +118,13 @@ export function useCurrentLocation() {
     // Pull-to-refresh and "Try again" get a new position, unless the card is
     // turned off: then the phone's location isn't read at all.
     refresh: () => (showCurrentLocation ? load(true) : Promise.resolve()),
+    // A position from the last few minutes is fine here, and it saves battery.
+    // Cards waiting on a permission or a location setting have their own check
+    // above.
+    refreshInBackground: () => {
+      const { status } = stateRef.current;
+      if (showCurrentLocation && (status === 'ready' || status === 'failed')) load(false, true);
+    },
     requestPermission,
   };
 }

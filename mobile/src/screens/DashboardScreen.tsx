@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,7 +11,8 @@ import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/T
 import { SkyBackdrop } from '../components/SkyBackdrop';
 import { dashboardTint } from '../utils/skyTint';
 import { compareAlerts } from '../utils/alertLevel';
-import { fetchAllWeather, fetchTopAlerts } from '../services/weather';
+import { useAutoRefresh } from '../utils/useAutoRefresh';
+import { fetchAllWeather, fetchTopAlerts, keepWhereFailed } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
 import { useCurrentLocation } from '../locations/useCurrentLocation';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
@@ -23,7 +24,8 @@ import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 // this doesn't).
 //
 // Alerts and weather are live from NWS via the backend (services/weather.ts),
-// loaded once saved locations arrive and on pull-to-refresh. Saved
+// loaded once saved locations arrive, on pull-to-refresh, and on their own every
+// few minutes (utils/useAutoRefresh.ts). Saved
 // locations come from GET /api/locations (locations/LocationsContext.tsx)
 // and reload on pull-to-refresh too. The current-location card at the top
 // follows the phone's location (locations/useCurrentLocation.ts) and can be
@@ -45,7 +47,12 @@ export function DashboardScreen() {
     loadFailed: locationsFailed,
     reload: reloadLocations,
   } = useLocations();
-  const { state: current, refresh: refreshCurrent, requestPermission } = useCurrentLocation();
+  const {
+    state: current,
+    refresh: refreshCurrent,
+    refreshInBackground: refreshCurrentInBackground,
+    requestPermission,
+  } = useCurrentLocation();
   const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
@@ -57,17 +64,26 @@ export function DashboardScreen() {
   const [weatherLoading, setWeatherLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Bumped per load, so an older load that finishes late can't overwrite a
+  // newer one.
+  const latestAlertsLoad = useRef(0);
+  const latestWeatherLoad = useRef(0);
+
   const loadAlerts = useCallback(async () => {
+    const loadId = ++latestAlertsLoad.current;
     const result = await fetchTopAlerts(locations);
-    setAlerts(result.alerts);
-    setAllAlerts(result.allAlerts);
+    if (loadId !== latestAlertsLoad.current) return;
+    setAlerts(prev => keepWhereFailed(prev, result.alerts, result.failedIds));
+    setAllAlerts(prev => keepWhereFailed(prev, result.allAlerts, result.failedIds));
     setFailedCount(result.failedCount);
     setAlertsLoaded(true);
   }, [locations]);
 
   const loadWeather = useCallback(async () => {
+    const loadId = ++latestWeatherLoad.current;
     const result = await fetchAllWeather(locations);
-    setWeather(result.weather);
+    if (loadId !== latestWeatherLoad.current) return;
+    setWeather(prev => keepWhereFailed(prev, result.weather, result.failedIds));
     setWeatherFailedCount(result.failedCount);
     setWeatherLoading(false);
   }, [locations]);
@@ -77,6 +93,12 @@ export function DashboardScreen() {
     loadAlerts();
     loadWeather();
   }, [locationsLoading, loadAlerts, loadWeather]);
+
+  useAutoRefresh(() => {
+    loadAlerts();
+    loadWeather();
+    refreshCurrentInBackground();
+  }, !locationsLoading);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -169,9 +191,11 @@ export function DashboardScreen() {
   // A current location whose alert check failed counts as a place that
   // couldn't be checked, never as one with no alerts.
   const alertsFailedCount = failedCount + (currentCounted && current.alertsFailed ? 1 : 0);
+  // If every check failed but alerts are still known from the last one, they
+  // stay listed: the connection dropping is no reason to hide a warning.
   const alertsStatus = !alertsLoaded
     ? 'loading'
-    : placeCount > 0 && alertsFailedCount === placeCount
+    : placeCount > 0 && alertsFailedCount === placeCount && alertEntries.length === 0
     ? 'failed'
     : 'ready';
 

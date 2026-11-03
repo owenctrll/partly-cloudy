@@ -19,6 +19,7 @@ import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/weather';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
+import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLocations } from '../locations/LocationsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { AlertHistoryEntry, LocationWeather, WeatherAlert } from '../types';
@@ -26,7 +27,8 @@ import type { AlertHistoryEntry, LocationWeather, WeatherAlert } from '../types'
 // Reached from the dashboard via React Navigation. The active alert and
 // weather (current conditions, hourly and 7-day forecasts) are the live ones
 // the dashboard passes in; if the dashboard didn't have weather yet, it's
-// fetched here. Alert history is the past ~7 days from NWS (all it keeps),
+// fetched here. Both refresh on their own every few minutes while this screen
+// is open. Alert history is the past ~7 days from NWS (all it keeps),
 // fetched here. Current conditions sit on a sky card that matches the
 // weather; the forecasts use the same animated icons.
 
@@ -87,6 +89,26 @@ export function DetailScreen({ navigation, route }: Props) {
         return () => { cancelled = true; };
     }, [location]);
     const [alert, ...otherAlerts] = alerts;
+
+    // A failed refresh keeps what's showing: the weather stays, and the alerts
+    // say they couldn't be checked.
+    useAutoRefresh(() => {
+        fetchWeather(location)
+            .then(result => {
+                setWeather(result);
+                setWeatherStatus('ready');
+            })
+            .catch(console.warn);
+        fetchActiveAlerts(location)
+            .then(result => {
+                setAlerts(result);
+                setAlertsFailed(false);
+            })
+            .catch(error => {
+                console.warn(error);
+                setAlertsFailed(true);
+            });
+    });
 
     const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
     const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
