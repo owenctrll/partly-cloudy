@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { fonts, radius, scrim, spacing, typography, ThemeColors } from '../constants/theme';
 import { AlertLevelIcon } from './AlertBadge';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
@@ -44,8 +54,9 @@ export function DeleteAccountModal({ onCancel, onConfirm }: Props) {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={handleCancel} statusBarTranslucent navigationBarTranslucent>
+      {/* The keyboard doesn't resize a modal, and would cover the buttons. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
       <ScrollView
-        style={styles.backdrop}
         contentContainerStyle={styles.backdropContent}
         keyboardShouldPersistTaps="handled"
       >
@@ -108,6 +119,7 @@ export function DeleteAccountModal({ onCancel, onConfirm }: Props) {
           </View>
         </View>
       </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

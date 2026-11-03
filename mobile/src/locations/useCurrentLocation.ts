@@ -70,9 +70,14 @@ export function useCurrentLocation() {
     } catch (e) {
       if (stale()) return;
       console.warn('Couldn’t load current location', e);
-      if (background && stateRef.current.status === 'ready' && !(e instanceof OutsideUSError)) {
-        // Nobody asked for this one, so a brief problem shouldn't replace the
-        // card with an error. Its alert may be out of date now, so it says so.
+      // A brief problem shouldn't replace the card with an error or hide a warning
+      // it's showing, so the card stays, marked as not checked. Someone refreshing
+      // by hand does need to hear that the phone's location is off.
+      const keepCard =
+        stateRef.current.status === 'ready' &&
+        !(e instanceof OutsideUSError) &&
+        (background || !(e instanceof LocationUnavailableError));
+      if (keepCard) {
         setState(prev => (prev.status === 'ready' ? { ...prev, alertsFailed: true } : prev));
       } else if (e instanceof OutsideUSError) setState({ status: 'outside-us' });
       else if (e instanceof LocationUnavailableError) setState({ status: 'unavailable' });
