@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
 import { AlertLevelIcon } from '../components/AlertBadge';
 import { SkyBackdrop } from '../components/SkyBackdrop';
+import { DeleteAccountModal } from '../components/DeleteAccountModal';
+import { notificationsAllowed } from '../services/pushNotifications';
+import { removeStored, STORAGE_KEYS } from '../services/storage';
 import { SkyTintProvider, ThemePreference, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
-import { fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
+import { deleteAccount, fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
 import type { AlertLevel } from '../utils/alertLevel';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -66,7 +69,8 @@ export function SettingsScreen({ navigation, route }: Props) {
     setLocationEnabled,
     isLocationEnabled,
   } = useNotificationSettings();
-  const { showCurrentLocation, setShowCurrentLocation } = useDashboardSettings();
+  const { showCurrentLocation, setShowCurrentLocation, clearFavorites } = useDashboardSettings();
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const user = getCurrentUser();
   // The sign-up name lives in the backend profile, not on the Firebase
   // account, so load it from there.
@@ -182,6 +186,23 @@ export function SettingsScreen({ navigation, route }: Props) {
     return () => subscription.remove();
   }, []);
 
+  // The switches below only say what the person wants. The phone can still be
+  // blocking this app's notifications, and for an alerts app that has to be
+  // visible. Rechecked on return from system settings, where it gets changed.
+  const [phoneAllowsNotifications, setPhoneAllowsNotifications] = useState(true);
+  const checkPhoneAllowsNotifications = useCallback(() => {
+    notificationsAllowed()
+      .then(setPhoneAllowsNotifications)
+      .catch(e => console.warn('Couldn’t check notification permission', e));
+  }, []);
+  useFocusEffect(checkPhoneAllowsNotifications);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') checkPhoneAllowsNotifications();
+    });
+    return () => subscription.remove();
+  }, [checkPhoneAllowsNotifications]);
+
   const notificationsOff = !settings.enabled;
 
   // Dark surfaces would hide the thumb, so use the light text color there.
@@ -210,6 +231,15 @@ export function SettingsScreen({ navigation, route }: Props) {
         onPress: () => signOut().catch(e => Alert.alert('Couldn’t sign out', String(e))),
       },
     ]);
+  };
+
+  const handleDeleteAccount = async (password: string) => {
+    await deleteAccount(password);
+    // Favorites and the older notification choices are kept on the phone, so
+    // the backend can't remove them. Theme and location choices stay: they
+    // belong to the device, and the next account would want them too.
+    clearFavorites();
+    await removeStored(STORAGE_KEYS.notifications);
   };
 
   return (
@@ -427,6 +457,21 @@ export function SettingsScreen({ navigation, route }: Props) {
               {...choiceSwitchColors}
             />
           </View>
+          {settings.enabled && settings.channels.push && !phoneAllowsNotifications && (
+            <View style={[styles.row, styles.rowDivider]}>
+              <Text style={[styles.rowCaption, styles.rowText]}>
+                Your phone is blocking notifications from this app, so push alerts won’t reach you.
+              </Text>
+              <Pressable
+                onPress={() => Linking.openSettings()}
+                style={styles.rowActionButton}
+                accessibilityRole="button"
+                accessibilityLabel="Allow notifications in your phone’s settings"
+              >
+                <Text style={[styles.rowAction, styles.rowActionPrimary]}>Allow</Text>
+              </Pressable>
+            </View>
+          )}
           <View style={[styles.row, styles.rowDivider]}>
             <View style={[styles.rowText, dim]}>
               <Text style={styles.rowLabel}>Email</Text>
@@ -492,7 +537,19 @@ export function SettingsScreen({ navigation, route }: Props) {
       >
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
+
+      {/* Quieter than Sign out, so the permanent choice isn't the obvious one. */}
+      <Pressable
+        onPress={() => setDeletingAccount(true)}
+        style={({ pressed }) => [styles.deleteAccountButton, pressed && styles.pressed]}
+        accessibilityRole="button"
+      >
+        <Text style={styles.deleteAccountText}>Delete account</Text>
+      </Pressable>
     </ScrollView>
+    {deletingAccount && (
+      <DeleteAccountModal onCancel={() => setDeletingAccount(false)} onConfirm={handleDeleteAccount} />
+    )}
     </View>
     </SkyTintProvider>
   );
@@ -566,4 +623,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   signOutText: { ...typography.body, fontFamily: fonts.bold, color: colors.severity.extreme },
+  deleteAccountButton: { minHeight: 48, justifyContent: 'center', alignItems: 'center', marginTop: -spacing.sm },
+  deleteAccountText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
 });

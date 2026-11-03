@@ -1,10 +1,11 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useState } from 'react';
+import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DetailScreen } from '../screens/DetailScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { AddLocationScreen } from '../screens/AddLocationScreen';
+import { usePushNotifications } from '../notifications/usePushNotifications';
 import { useTheme } from '../theme/ThemeContext';
 import { LocationWeather, SavedLocation, WeatherAlert } from '../types';
 import type { ScreenTint } from '../constants/theme';
@@ -24,8 +25,11 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
     const { colors } = useTheme();
+    const navigationRef = useNavigationContainerRef<RootStackParamList>();
+    const [navigationReady, setNavigationReady] = useState(false);
+    usePushNotifications(navigationRef, navigationReady);
     return (
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef} onReady={() => setNavigationReady(true)}>
             {/* Screens draw their own title + back button (approved
                 designs), so the native header is hidden. */}
             <Stack.Navigator

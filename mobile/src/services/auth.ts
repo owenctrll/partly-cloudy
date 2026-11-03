@@ -13,11 +13,15 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  deleteUser as firebaseDeleteUser,
 
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
 } from '@react-native-firebase/auth';
 import { API_BASE_URL } from '../constants/api';
+import { stopPushOnThisDevice } from './pushNotifications';
 
 // Import the NotificationSettings type structure from the types file.
 import type { NotificationSettings } from '../types';
@@ -72,6 +76,10 @@ export const signOut = async () => {
   // Tells Firebase to end the current authentication session.
   // After this finishes, auth().currentUser will be null.
   await firebaseSignOut(auth);
+
+  // Not awaited: it can be slow with a bad signal, and the login screen
+  // shouldn't have to wait for it.
+  stopPushOnThisDevice();
 };
 
 
@@ -210,6 +218,57 @@ export const updateBackendDisplayName = async (displayName: string) => {
   }
 };
 
+// Permanently deletes the signed-in user's backend data and sign-in account.
+// On success, App.tsx's onAuthStateChanged swaps back to the login screen.
+export const deleteAccount = async (password: string) => {
+  const user = auth.currentUser;
+  if (!user?.email) {
+    throw new Error('No user is currently signed in.');
+  }
+
+  // Firebase only deletes an account after a recent sign-in. Checking the
+  // password first also means a wrong one stops before anything is removed.
+  await reauthenticateWithCredential(
+    user,
+    EmailAuthProvider.credential(user.email, password),
+  );
+
+  // The backend needs a valid token, so its data has to go before the Firebase
+  // account. If the second step fails, trying again still finishes the job,
+  // because a 404 here means the profile is already gone.
+  const token = await getIdToken();
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`Could not delete backend user (${response.status}).`);
+  }
+
+  await firebaseDeleteUser(user);
+  stopPushOnThisDevice();
+};
+
+// Words for the delete account form. Anything unexpected gets the general
+// message, since raw network and server errors don't help the person here.
+const DELETE_ACCOUNT_ERRORS: Record<string, string> = {
+  'auth/invalid-credential': 'That password isn’t right.',
+  'auth/wrong-password': 'That password isn’t right.',
+  'auth/too-many-requests': 'Too many attempts. Wait a moment and try again.',
+  'auth/network-request-failed': 'Couldn’t reach the server. Check your connection.',
+};
+
+export const deleteAccountErrorMessage = (error: unknown): string => {
+  const code = (error as { code?: string })?.code;
+  return (
+    (code && DELETE_ACCOUNT_ERRORS[code]) ||
+    'Couldn’t delete your account. Check your connection and try again.'
+  );
+};
+
 // Gets the signed-in user's notification settings from Firestore.
 export const fetchNotificationSettings = async (): Promise<NotificationSettings> => {
   // Get the Firebase ID token to authenticate the request.
@@ -267,6 +326,30 @@ export const updateNotificationSettings = async (
       responseData.message ||
       `Could not save notification settings (${response.status}).`,
     );
+  }
+};
+
+// Tells the backend where to send this user's push notifications.
+export const registerDeviceToken = async (
+  deviceId: string,
+  fcmToken: string,
+): Promise<void> => {
+  const token = await getIdToken();
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/users/me/device-token`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ deviceId, fcmToken }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Could not register this device (${response.status}).`);
   }
 };
 

@@ -53,12 +53,21 @@ export interface AlertSection {
   items?: string[];
 }
 
+// The places a watch covers, taken out of its description because the list
+// can run past 100 names. Built by splitWatchCoverage in utils/alertText.ts.
+export interface AlertCoverage {
+  summary: string; // "Covers 47 counties in Oklahoma and Texas"
+  groups: { label: string; names: string[] }[]; // "Central Oklahoma": its counties
+  cities: string[];
+}
+
 export interface WeatherAlert {
   id: string;
   locationId: string;
   severity: AlertSeverity;
   headline: string;
   sections: AlertSection[];
+  coverage?: AlertCoverage;
   instruction?: string; // NWS "what to do", when the alert has one
   effective: string;
   // When this message expires, often because an update is due. Not when

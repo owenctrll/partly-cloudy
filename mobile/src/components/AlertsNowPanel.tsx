@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { fonts, radius, spacing, ThemeColors, typography } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
-import { ALERT_LEVELS, alertLevel, compareAlerts } from '../utils/alertLevel';
+import { ALERT_LEVELS, alertColorKey, alertLevel, compareAlerts } from '../utils/alertLevel';
 import { alertEnds, formatUntil } from '../utils/alertTime';
 import type { WeatherAlert } from '../types';
 import { AlertBadge } from './AlertBadge';
@@ -98,7 +98,7 @@ export function AlertsNowPanel({ entries, status, placeCount, failedCount }: Pro
               style={({ pressed }) => [
                 styles.row,
                 i > 0 && styles.divider,
-                lead && { backgroundColor: colors.severitySoft[entry.alert.severity] },
+                lead && { backgroundColor: colors.severitySoft[alertColorKey(entry.alert.headline)] },
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"

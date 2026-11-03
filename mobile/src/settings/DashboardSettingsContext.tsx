@@ -25,6 +25,7 @@ interface DashboardSettingsContextValue extends DashboardSettings {
   markAskedForLocation: () => void;
   isFavorite: (locationId: string) => boolean;
   toggleFavorite: (locationId: string) => void;
+  clearFavorites: () => void;
 }
 
 const DashboardSettingsContext = createContext<DashboardSettingsContextValue | null>(null);
@@ -62,6 +63,7 @@ export function DashboardSettingsProvider({ children }: { children: React.ReactN
       })),
     [],
   );
+  const clearFavorites = useCallback(() => setSettings(prev => ({ ...prev, favoriteIds: [] })), []);
 
   const value = useMemo<DashboardSettingsContextValue>(
     () => ({
@@ -71,8 +73,9 @@ export function DashboardSettingsProvider({ children }: { children: React.ReactN
       markAskedForLocation,
       isFavorite: locationId => settings.favoriteIds.includes(locationId),
       toggleFavorite,
+      clearFavorites,
     }),
-    [settings, loaded, setShowCurrentLocation, markAskedForLocation, toggleFavorite],
+    [settings, loaded, setShowCurrentLocation, markAskedForLocation, toggleFavorite, clearFavorites],
   );
 
   return <DashboardSettingsContext.Provider value={value}>{children}</DashboardSettingsContext.Provider>;

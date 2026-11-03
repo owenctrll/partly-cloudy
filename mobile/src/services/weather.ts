@@ -9,7 +9,7 @@ import {
   WeatherAlert,
   WeatherCondition,
 } from '../types';
-import { cleanInstruction, parseAlertDescription } from '../utils/alertText';
+import { cleanInstruction, parseAlertDescription, splitWatchCoverage } from '../utils/alertText';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
 import { compareAlerts } from '../utils/alertLevel';
 
@@ -45,6 +45,7 @@ function toSeverity(nwsSeverity: string | null): AlertSeverity {
 }
 
 function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherAlert {
+  const { description, coverage } = splitWatchCoverage(raw.description ?? '');
   return {
     id: raw.id ?? `${locationId}-alert-${index}`,
     locationId,
@@ -52,7 +53,8 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
     // NWS's own headline is "<event> issued <date> by <office>" — too dense
     // for a title, so the short event name ("Air Quality Alert") is used.
     headline: raw.event ?? raw.headline ?? 'Weather alert',
-    sections: parseAlertDescription(raw.description ?? ''),
+    sections: parseAlertDescription(description),
+    ...(coverage ? { coverage } : {}),
     ...(raw.instruction ? { instruction: cleanInstruction(raw.instruction) } : {}),
     effective: raw.effective ?? '',
     expires: raw.expires ?? '',
@@ -103,8 +105,28 @@ export async function fetchAlertHistory(location: SavedLocation): Promise<AlertH
 export interface TopAlertsResult {
   /** The single most severe active alert per location id. */
   alerts: Record<string, WeatherAlert>;
+  /** Every active alert per location id, most urgent first. */
+  allAlerts: Record<string, WeatherAlert[]>;
   /** How many locations' requests failed (backend down, NWS error, ...). */
   failedCount: number;
+  failedIds: string[];
+}
+
+/**
+ * For a repeat load: a place that failed this time keeps what it last showed,
+ * so a brief network problem can't wipe its weather or hide an active warning.
+ * Callers still report the failure.
+ */
+export function keepWhereFailed<T>(
+  previous: Record<string, T>,
+  next: Record<string, T>,
+  failedIds: string[],
+): Record<string, T> {
+  const merged = { ...next };
+  failedIds.forEach(id => {
+    if (id in previous) merged[id] = previous[id];
+  });
+  return merged;
 }
 
 /**
@@ -115,16 +137,18 @@ export interface TopAlertsResult {
 export async function fetchTopAlerts(locations: SavedLocation[]): Promise<TopAlertsResult> {
   const results = await Promise.allSettled(locations.map(fetchActiveAlerts));
   const alerts: Record<string, WeatherAlert> = {};
-  let failedCount = 0;
+  const allAlerts: Record<string, WeatherAlert[]> = {};
+  const failedIds: string[] = [];
   results.forEach((result, i) => {
     if (result.status === 'rejected') {
-      failedCount++;
+      failedIds.push(locations[i].id);
       console.warn(result.reason);
     } else if (result.value.length > 0) {
       alerts[locations[i].id] = result.value[0];
+      allAlerts[locations[i].id] = result.value;
     }
   });
-  return { alerts, failedCount };
+  return { alerts, allAlerts, failedCount: failedIds.length, failedIds };
 }
 
 // Shapes returned by GET /api/weather/current (backend/.../model/
@@ -453,20 +477,21 @@ export interface AllWeatherResult {
   /** Weather per location id; failed locations are left out. */
   weather: Record<string, LocationWeather>;
   failedCount: number;
+  failedIds: string[];
 }
 
 /** Same partial-failure handling as fetchTopAlerts. */
 export async function fetchAllWeather(locations: SavedLocation[]): Promise<AllWeatherResult> {
   const results = await Promise.allSettled(locations.map(fetchWeather));
   const weather: Record<string, LocationWeather> = {};
-  let failedCount = 0;
+  const failedIds: string[] = [];
   results.forEach((result, i) => {
     if (result.status === 'rejected') {
-      failedCount++;
+      failedIds.push(locations[i].id);
       console.warn(result.reason);
     } else {
       weather[locations[i].id] = result.value;
     }
   });
-  return { weather, failedCount };
+  return { weather, failedCount: failedIds.length, failedIds };
 }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Animated, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
+import { fonts, radius, scrim, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from './Chevron';
 import { WeatherIcon } from './WeatherIcon';
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
@@ -130,7 +130,7 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
 }
 
 const makeStyles = (colors: ThemeColors) => StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0, 0, 0, 0.45)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: scrim },
   panel: {
     position: 'absolute',
     top: 0,

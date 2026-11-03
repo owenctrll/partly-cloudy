@@ -1,4 +1,4 @@
-import type { AlertSection } from '../types';
+import type { AlertCoverage, AlertSection } from '../types';
 
 // NWS alert descriptions are plain-text bulletins written by local offices,
 // not structured data. The common layouts (sampled from live alerts):
@@ -28,10 +28,16 @@ const STAR_HEADER = /^([A-Z][A-Z /&-]{1,40})(?:\n([\s\S]*))?$/;
 const ITEM_START = /^(- |\.[A-Z][A-Z ]*\.\.\.)/;
 const PRODUCT_CODE = /^[A-Z0-9]{4,10}$/;
 
-/** Joins hard-wrapped lines; wide column gaps (county tables) become commas. */
+// A row of an all-caps county table: names separated by wide gaps.
+const TABLE_ROW = /^[A-Z][A-Z .'-]* {3,}[A-Z]/m;
+
+/**
+ * Joins hard-wrapped lines; wide column gaps (county tables) become commas.
+ * In a table, the end of a row separates two names just like a gap does.
+ */
 function unwrap(text: string): string {
   return text
-    .replace(/\s*\n\s*/g, ' ')
+    .replace(/\s*\n\s*/g, TABLE_ROW.test(text) ? ', ' : ' ')
     .replace(/ {3,}/g, ', ')
     .replace(/ {2}/g, ' ')
     .trim();
@@ -66,7 +72,7 @@ function splitItems(body: string): Pick<AlertSection, 'text' | 'items'> {
 
 // Uppercase words that stay uppercase when an all-caps line is recased.
 const KEEP_UPPER = new Set([
-  'AM', 'PM', 'NWS', 'US', 'USA', 'UTC',
+  'AFB', 'AM', 'PM', 'NWS', 'US', 'USA', 'UTC',
   'EDT', 'EST', 'CDT', 'CST', 'MDT', 'MST', 'PDT', 'PST', 'AKDT', 'AKST', 'HST', 'HDT',
 ]);
 
@@ -93,6 +99,36 @@ function findProperNouns(description: string): Set<string> {
 
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
+// Names NWS writes in all caps that can't be recognized any other way.
+const KNOWN_NAMES = new RegExp(
+  `\\b(${[
+    'national weather service', 'tornado watch', 'severe thunderstorm watch',
+    'alabama', 'alaska', 'arizona', 'arkansas', 'california', 'colorado', 'connecticut', 'delaware',
+    'district of columbia', 'florida', 'georgia', 'hawaii', 'idaho', 'illinois', 'indiana', 'iowa',
+    'kansas', 'kentucky', 'louisiana', 'maine', 'maryland', 'massachusetts', 'michigan', 'minnesota',
+    'mississippi', 'missouri', 'montana', 'nebraska', 'nevada', 'new hampshire', 'new jersey',
+    'new mexico', 'new york', 'north carolina', 'north dakota', 'ohio', 'oklahoma', 'oregon',
+    'pennsylvania', 'rhode island', 'south carolina', 'south dakota', 'tennessee', 'texas', 'utah',
+    'vermont', 'virginia', 'washington', 'west virginia', 'wisconsin', 'wyoming',
+  ].join('|')})\\b`,
+  'g',
+);
+
+// Small words that stay lowercase inside a name, like "District of Columbia".
+const LOWER_IN_NAMES = new Set(['and', 'of', 'the']);
+
+/** "ROGER MILLS" -> "Roger Mills", "MCCLAIN" -> "McClain", "SHEPPARD AFB" -> "Sheppard AFB". */
+function nameCase(text: string): string {
+  return text.replace(/[A-Za-z][A-Za-z']*/g, (word, offset: number) => {
+    if (KEEP_UPPER.has(word)) return word;
+    const lower = word.toLowerCase();
+    if (offset > 0 && LOWER_IN_NAMES.has(lower)) return lower;
+    return capitalize(lower)
+      .replace(/^Mc([a-z])/, (_, letter: string) => `Mc${letter.toUpperCase()}`)
+      .replace(/^O'([a-z])/, (_, letter: string) => `O'${letter.toUpperCase()}`);
+  });
+}
+
 /**
  * All-caps text to sentence case. A whole line that's a short comma list
  * ("HAMILTON, SUWANNEE", a watch's county table) is title-cased instead,
@@ -100,11 +136,14 @@ const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1
  */
 function recase(text: string, properNouns: Set<string>, wholeLine = true): string {
   const isNameList = wholeLine && text.split(',').every(part => part.trim().split(/\s+/).length <= 3);
-  const words = text.replace(/[A-Za-z][A-Za-z']*/g, word => {
-    if (KEEP_UPPER.has(word)) return word;
-    const lower = word.toLowerCase();
-    return isNameList || properNouns.has(lower) ? capitalize(lower) : lower;
-  });
+  if (isNameList) return nameCase(text);
+  const words = text
+    .replace(/[A-Za-z][A-Za-z']*/g, word => {
+      if (KEEP_UPPER.has(word)) return word;
+      const lower = word.toLowerCase();
+      return properNouns.has(lower) ? capitalize(lower) : lower;
+    })
+    .replace(KNOWN_NAMES, nameCase);
   // Capitalize the start of each sentence.
   return words.replace(/(^|[.!?]\s+)([a-z])/g, (_, before, letter) => before + letter.toUpperCase());
 }
@@ -183,6 +222,65 @@ function tidySections(sections: AlertSection[], properNouns: Set<string>): Alert
     });
   }
   return tidied;
+}
+
+const WATCH_STATE_LINE = /^IN (?:THE )?(.+?) THIS WATCH INCLUDES (\d+) (.+)$/;
+const WATCH_GROUP_LINE = /^IN (?:THE )?([A-Z][A-Z .'-]*)$/;
+const WATCH_CITIES = /^THIS INCLUDES THE (?:CITIES|CITY) OF ([\s\S]+)$/;
+const WATCH_TABLE = /^[A-Z][A-Z .'\s-]*$/;
+
+const joinWords = (words: string[]) =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+
+/**
+ * Tornado and severe thunderstorm watches list every county and city in the
+ * watch, often 100 or more names, in a layout of their own. This takes that
+ * list out so it can be folded away, and leaves the rest of the description.
+ * Any other description comes back unchanged, with no coverage.
+ */
+export function splitWatchCoverage(description: string): { description: string; coverage?: AlertCoverage } {
+  const paragraphs = description.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+  const states: string[] = [];
+  const groups: AlertCoverage['groups'] = [];
+  const kept: string[] = [];
+  let cities: string[] = [];
+  let total = 0;
+  let onlyCounties = true;
+  let label: string | null = null;
+
+  for (const paragraph of paragraphs) {
+    const flat = unwrap(paragraph);
+    const state = flat.match(WATCH_STATE_LINE);
+    const group = flat.match(WATCH_GROUP_LINE);
+    const cityList = flat.match(WATCH_CITIES);
+    if (state) {
+      label = nameCase(state[1]);
+      states.push(label);
+      total += Number(state[2]);
+      if (!/^COUNT(?:Y|IES)$/.test(state[3].trim())) onlyCounties = false;
+    } else if (group && label) {
+      label = nameCase(group[1]);
+    } else if (cityList) {
+      cities = cityList[1]
+        .replace(/\.$/, '')
+        .split(/,\s*(?:AND\s+)?|\s+AND\s+/)
+        .map(city => nameCase(city.trim()))
+        .filter(Boolean);
+    } else if (label && WATCH_TABLE.test(paragraph)) {
+      const names = paragraph.split(/\s{2,}|\n/).map(name => nameCase(name.trim())).filter(Boolean);
+      groups.push({ label, names });
+    } else {
+      // The list explains itself now, so the opening doesn't need to point at it.
+      kept.push(paragraph.replace(/\s+FOR THE FOLLOWING AREAS\s*$/, '.'));
+    }
+  }
+
+  if (states.length === 0) return { description };
+  const noun = onlyCounties ? (total === 1 ? 'county' : 'counties') : total === 1 ? 'area' : 'areas';
+  return {
+    description: kept.join('\n\n'),
+    coverage: { summary: `Covers ${total} ${noun} in ${joinWords(states)}`, groups, cities },
+  };
 }
 
 export function parseAlertDescription(description: string): AlertSection[] {

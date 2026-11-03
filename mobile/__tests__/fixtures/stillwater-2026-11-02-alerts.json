@@ -1,0 +1,32 @@
+{
+  "Special Weather Statement": {
+    "event": "Special Weather Statement",
+    "severity": "Moderate",
+    "certainty": "Observed",
+    "urgency": "Expected",
+    "effective": "2026-11-02T13:31:00-06:00",
+    "onset": "2026-11-02T13:31:00-06:00",
+    "expires": "2026-11-02T14:00:00-06:00",
+    "ends": null,
+    "senderName": "NWS Norman OK",
+    "headline": "Special Weather Statement issued November 2 at 1:31PM CST by NWS Norman OK",
+    "areaDesc": "Noble; Payne; Lincoln",
+    "description": "At 131 PM CST, Doppler radar was tracking a strong thunderstorm 7\nmiles northeast of Coyle, moving northeast at 40 mph.\n\nHAZARD...Penny size hail.\n\nSOURCE...Radar indicated.\n\nIMPACT...Minor damage to outdoor objects is possible.\n\nLocations impacted include...\nStillwater, Perkins, Morrison, Glencoe, Tryon, Ripley, Quay, Lake\nCarl Blackwell, and Ingalls.",
+    "instruction": "If outdoors, consider seeking shelter inside a building."
+  },
+  "Tornado Watch": {
+    "event": "Tornado Watch",
+    "severity": "Extreme",
+    "certainty": "Possible",
+    "urgency": "Future",
+    "effective": "2026-11-02T13:27:00-06:00",
+    "onset": "2026-11-02T13:27:00-06:00",
+    "expires": "2026-11-02T22:00:00-06:00",
+    "ends": "2026-11-02T22:00:00-06:00",
+    "senderName": "NWS Norman OK",
+    "headline": "Tornado Watch issued November 2 at 1:27PM CST until November 2 at 10:00PM CST by NWS Norman OK",
+    "areaDesc": "Alfalfa, OK; Beckham, OK; Blaine, OK; Caddo, OK; Canadian, OK; Carter, OK; Cleveland, OK; Comanche, OK; Cotton, OK; Custer, OK; Dewey, OK; Ellis, OK; Garfield, OK; Garvin, OK; Grady, OK; Grant, OK; Greer, OK; Harmon, OK; Jackson, OK; Jefferson, OK; Kay, OK; Kingfisher, OK; Kiowa, OK; Lincoln, OK; Logan, OK; Love, OK; McClain, OK; Major, OK; Murray, OK; Noble, OK; Oklahoma, OK; Payne, OK; Pottawatomie, OK; Roger Mills, OK; Stephens, OK; Tillman, OK; Washita, OK; Woods, OK; Woodward, OK; Archer, TX; Baylor, TX; Clay, TX; Foard, TX; Hardeman, TX; Knox, TX; Wichita, TX; Wilbarger, TX",
+    "description": "THE NATIONAL WEATHER SERVICE HAS ISSUED TORNADO WATCH 701 IN\nEFFECT UNTIL 10 PM CST THIS EVENING FOR THE FOLLOWING AREAS\n\nIN OKLAHOMA THIS WATCH INCLUDES 39 COUNTIES\n\nIN CENTRAL OKLAHOMA\n\nCANADIAN              CLEVELAND             GRADY\nKINGFISHER            LINCOLN               LOGAN\nMCCLAIN               OKLAHOMA              PAYNE\nPOTTAWATOMIE\n\nIN NORTHERN OKLAHOMA\n\nGARFIELD              GRANT                 KAY\nNOBLE\n\nIN NORTHWEST OKLAHOMA\n\nALFALFA               BLAINE                DEWEY\nELLIS                 MAJOR                 WOODS\nWOODWARD\n\nIN SOUTHERN OKLAHOMA\n\nCARTER                GARVIN                JEFFERSON\nLOVE                  MURRAY                STEPHENS\n\nIN SOUTHWEST OKLAHOMA\n\nCADDO                 COMANCHE              COTTON\nGREER                 HARMON                JACKSON\nKIOWA                 TILLMAN\n\nIN WESTERN OKLAHOMA\n\nBECKHAM               CUSTER                ROGER MILLS\nWASHITA\n\nIN TEXAS THIS WATCH INCLUDES 8 COUNTIES\n\nIN NORTHERN TEXAS\n\nARCHER                BAYLOR                CLAY\nFOARD                 HARDEMAN              KNOX\nWICHITA               WILBARGER\n\nTHIS INCLUDES THE CITIES OF ALTUS, ALVA, ANADARKO, ARCHER CITY,\nARDMORE, ARNETT, BLACKWELL, BLANCHARD, BURNS FLAT, CARMEN,\nCHANDLER, CHEROKEE, CHEYENNE, CHICKASHA, CLINTON, CONCHO,\nCORDELL, CROWELL, DAVENPORT, DAVIS, DUNCAN, EL RENO, ELK CITY,\nENID, FAIRVIEW, FARGO, FREDERICK, GAGE, GEARY, GRANITE, GUTHRIE,\nHAMMON, HELENA, HENNESSEY, HENRIETTA, HINTON, HOBART, HOLLIDAY,\nHOLLIS, KINGFISHER, KNOX CITY, LAKESIDE CITY, LAMONT, LAWTON,\nLEEDEY, LINDSAY, MANGUM, MARIETTA, MEDFORD, MEEKER, MOORE,\nMUNDAY, MUSTANG, NEWCASTLE, NORMAN, OKARCHE, OKEENE,\nOKLAHOMA CITY, PAULS VALLEY, PERRY, PONCA CITY, POND CREEK,\nPRAGUE, PURCELL, QUANAH, RINGLING, RYAN, SAYRE, SCOTLAND,\nSEILING, SENTINEL, SEYMOUR, SHATTUCK, SHAWNEE, SHEPPARD AFB,\nSNYDER, STILLWATER, STROUD, SULPHUR, TALOGA, TEMPLE,\nTHACKERVILLE, TUTTLE, VERNON, VICI, WAKITA, WALTERS, WATONGA,\nWAURIKA, WEATHERFORD, WELLSTON, WICHITA FALLS, WOODWARD,\nWYNNEWOOD, AND YUKON.",
+    "instruction": null
+  }
+}

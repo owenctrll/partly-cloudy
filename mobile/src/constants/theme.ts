@@ -111,6 +111,9 @@ export const spacing = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 };
 // pill: fully round ends — circles, dots, segmented toggles, tags.
 export const radius = { sm: 6, md: 12, lg: 20, pill: 999 };
 
+// Dims the screen behind menus and dialogs, the same in both themes.
+export const scrim = 'rgba(0, 0, 0, 0.45)';
+
 // Archivo (headings) + Public Sans (body), per the Sprint 1 redesign, plus
 // Archivo at its widest and heaviest for the big temperatures. The
 // files are in android/app/src/main/assets/fonts — static weights cut from

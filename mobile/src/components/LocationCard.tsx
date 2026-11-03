@@ -17,13 +17,14 @@ interface Props {
   location: SavedLocation;
   snapshot?: WeatherSnapshot;
   activeAlert?: WeatherAlert;
+  moreAlerts?: number; // active alerts besides activeAlert
   weatherLoading?: boolean; // first load still in flight
   isFavorite: boolean;
   position: RowPosition;
   onPress: () => void;
 }
 
-export function LocationCard({ location, snapshot, activeAlert, weatherLoading, isFavorite, position, onPress }: Props) {
+export function LocationCard({ location, snapshot, activeAlert, moreAlerts = 0, weatherLoading, isFavorite, position, onPress }: Props) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Pressable
@@ -37,7 +38,7 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
       accessibilityRole="button"
       accessibilityLabel={`${location.city}, ${location.state}.${isFavorite ? ' Favorite.' : ''}${
         snapshot ? ` ${Math.round(snapshot.temperatureF)} degrees, ${snapshot.shortForecast}.` : ''
-      } ${activeAlert ? `Active alert: ${activeAlert.headline}` : 'No active alerts'}`}
+      } ${activeAlert ? `Active alert: ${activeAlert.headline}${moreAlerts > 0 ? `, and ${moreAlerts} more` : ''}` : 'No active alerts'}`}
     >
       <View style={styles.mainRow}>
         <View style={styles.icon}>
@@ -59,7 +60,9 @@ export function LocationCard({ location, snapshot, activeAlert, weatherLoading, 
       {activeAlert && (
         <View style={styles.alertRow}>
           <AlertBadge alert={activeAlert} />
-          <Text style={styles.alertText} numberOfLines={1}>{activeAlert.headline}</Text>
+          <Text style={styles.alertText} numberOfLines={1}>
+            {activeAlert.headline}{moreAlerts > 0 ? ` +${moreAlerts} more` : ''}
+          </Text>
         </View>
       )}
     </Pressable>

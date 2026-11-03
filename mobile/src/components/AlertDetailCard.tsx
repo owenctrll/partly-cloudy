@@ -4,7 +4,10 @@ import { fonts, radius, spacing, ThemeColors, typography } from '../constants/th
 import { useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { alertEnds, describeWhen, hasTime, timeLeft } from '../utils/alertTime';
 import { sentenceCaseLabel } from '../utils/alertText';
-import type { AlertSection, WeatherAlert } from '../types';
+import { alertGuidance } from '../utils/alertGuidance';
+import { alertColorKey } from '../utils/alertLevel';
+import type { AlertCoverage, AlertSection, WeatherAlert } from '../types';
+import { Chevron } from './Chevron';
 import { AlertBadge } from './AlertBadge';
 import { AlertLevelExplainer } from './AlertLevelExplainer';
 
@@ -18,23 +21,52 @@ import { AlertLevelExplainer } from './AlertLevelExplainer';
 const leadSection = (sections: AlertSection[]) =>
   sections.find(s => s.label?.toUpperCase() === 'WHAT' && s.text) ?? sections.find(s => s.text);
 
-export function AlertDetailCard({ alert }: { alert: WeatherAlert }) {
+interface Props {
+  alert: WeatherAlert;
+  place: string; // "Stillwater", for the plain explanation of a watch
+  showExplainer?: boolean;
+  // Off when the alert's name and level are already showing just above.
+  showHeader?: boolean;
+  // The location's other alerts. Inside the card, above the button, so they
+  // stay on the first screen instead of below everything this card holds.
+  alsoActive?: React.ReactNode;
+}
+
+export function AlertDetailCard({ alert, place, showExplainer = true, showHeader = true, alsoActive }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [full, setFull] = useState(false);
 
-  const color = colors.severity[alert.severity];
+  const colorKey = alertColorKey(alert.headline);
+  const color = colors.severity[colorKey];
   const ends = alertEnds(alert);
   const left = timeLeft(alert.effective, ends);
   const lead = leadSection(alert.sections);
+  const guidance = alertGuidance(alert.headline);
   const instructions = alert.instruction?.split('\n\n') ?? [];
+  // A watch that only lists places says nothing about what's going on, so
+  // it gets a plain explanation instead.
+  const happening = alert.coverage ? guidance?.happening?.(place) : undefined;
+  // NWS's words come first. Ours are short and only make sense together, so
+  // they aren't folded the way a long NWS instruction is.
+  const advice = instructions.length === 0 ? guidance?.whatToDo ?? [] : [];
+  const shownInstructions = advice.length > 0 ? advice : full ? instructions : instructions.slice(0, 1);
   // Only offer the full alert when it has more than what's already shown.
-  const hasMore = alert.sections.some(s => s !== lead) || instructions.length > 1 || (lead?.items?.length ?? 0) > 0;
+  const hasMore =
+    alert.sections.some(s => s !== lead) ||
+    instructions.length > 1 ||
+    (lead?.items?.length ?? 0) > 0 ||
+    !!alert.coverage ||
+    (!!happening && !!lead);
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.severitySoft[alert.severity], borderColor: color }]}>
-      <AlertBadge alert={alert} />
-      <Text style={styles.headline} accessibilityRole="header">{alert.headline}</Text>
+    <View style={[styles.card, { backgroundColor: colors.severitySoft[colorKey], borderColor: color }]}>
+      {showHeader && (
+        <>
+          <AlertBadge alert={alert} />
+          <Text style={styles.headline} accessibilityRole="header">{alert.headline}</Text>
+        </>
+      )}
 
       {/* Without an end time there's nothing to count down, so the
           bar and times are left out rather than showing "Invalid Date". */}
@@ -57,25 +89,39 @@ export function AlertDetailCard({ alert }: { alert: WeatherAlert }) {
       </View>
       )}
 
+      {happening && (
+        <View style={styles.section}>
+          <Text style={styles.label}>What’s happening</Text>
+          <Text style={styles.body}>{happening}</Text>
+        </View>
+      )}
+
       {full ? (
         alert.sections.map((section, i) => <Section key={i} section={section} styles={styles} />)
-      ) : lead?.text ? (
+      ) : lead?.text && !happening ? (
         <View style={styles.section}>
           <Text style={styles.label}>What’s happening</Text>
           <Text style={styles.body}>{lead.text}</Text>
         </View>
       ) : null}
 
-      {instructions.length > 0 && (
+      {shownInstructions.length > 0 && (
         <View style={styles.section}>
           <Text style={styles.label}>What to do</Text>
-          {(full ? instructions : instructions.slice(0, 1)).map((paragraph, i) => (
+          {shownInstructions.map((paragraph, i) => (
             // Separate Texts, not one with "\n\n": a blank line leaves too
             // big a gap between paragraphs.
             <Text key={i} style={[styles.body, styles.todo, i > 0 && styles.paragraph]}>{paragraph}</Text>
           ))}
+          {advice.length > 0 && (
+            <Text style={[styles.muted, styles.paragraph]}>General safety advice. This alert didn’t include instructions.</Text>
+          )}
         </View>
       )}
+
+      {full && alert.coverage && <Coverage coverage={alert.coverage} styles={styles} />}
+
+      {alsoActive}
 
       {hasMore && (
         <Pressable
@@ -88,7 +134,44 @@ export function AlertDetailCard({ alert }: { alert: WeatherAlert }) {
         </Pressable>
       )}
 
-      <AlertLevelExplainer />
+      {showExplainer && <AlertLevelExplainer />}
+    </View>
+  );
+}
+
+// Folded even inside the full alert: nearly everyone only needs to know their
+// own place is included, and the list can run past 100 names.
+function Coverage({ coverage, styles }: { coverage: AlertCoverage; styles: ReturnType<typeof makeStyles> }) {
+  const { colors } = useTheme();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.section}>
+      <Pressable
+        onPress={() => setOpen(o => !o)}
+        style={({ pressed }) => [styles.coverageRow, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityHint={open ? 'Hides the list of places' : 'Shows the list of places'}
+      >
+        <Text style={[styles.body, styles.coverageText]}>{coverage.summary}</Text>
+        <Chevron direction={open ? 'up' : 'down'} color={colors.text} />
+      </Pressable>
+      {open && (
+        <View style={styles.coverageList}>
+          {coverage.groups.map(group => (
+            <View key={group.label} style={styles.section}>
+              <Text style={styles.label}>{group.label}</Text>
+              <Text style={styles.body}>{group.names.join(', ')}</Text>
+            </View>
+          ))}
+          {coverage.cities.length > 0 && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Cities and towns</Text>
+              <Text style={styles.body}>{coverage.cities.join(', ')}</Text>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -125,6 +208,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   paragraph: { marginTop: spacing.xs },
   itemRow: { flexDirection: 'row', gap: spacing.sm, paddingLeft: spacing.xs },
   itemText: { flex: 1 },
+  coverageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  coverageText: { flex: 1 },
+  coverageList: { gap: spacing.sm },
   button: {
     minHeight: 44,
     justifyContent: 'center',
