@@ -3,6 +3,17 @@
 // which leaves people with "Be prepared" and nothing about how. Its own words
 // always come first: this only fills in what's missing, and the card labels
 // it as general advice.
+//
+// Checked line by line against these on 2026-11-03. Please check here before
+// changing the wording, and leave out anything they don't support:
+// - weather.gov/safety/tornado-ww and /tornado-during
+// - weather.gov/safety/thunderstorm-ww and /thunderstorm-during
+// - weather.gov/safety/flood-watch-warning, /flood-before and /flood-during
+// - weather.gov/safety/winter-before and /winter-ww
+// - weather.gov/safety/hurricane-ww and /hurricane-plan
+// - weather.gov/mob/tropical_prepare (securing things outdoors)
+// "Changing travel plans" before a winter storm is our own step back from NWS's
+// advice to delay travel in a warning.
 
 interface AlertGuidance {
   // Only for watches whose description is just a list of places.
@@ -14,21 +25,22 @@ const GUIDANCE: Record<string, AlertGuidance> = {
   'Tornado Watch': {
     happening: place => `Tornadoes are possible in and near ${place}.`,
     whatToDo: [
-      'Know where you’d take shelter and keep your phone on.',
-      'If a Tornado Warning is issued, take shelter right away.',
+      'Know where you’d take shelter: an interior room on the lowest floor of a sturdy building.',
+      'A mobile home or vehicle isn’t safe, so plan how you’d get to a sturdy building.',
+      'Keep your phone on. If a Tornado Warning is issued, take shelter right away.',
     ],
   },
   'Severe Thunderstorm Watch': {
     happening: place => `Severe thunderstorms are possible in and near ${place}.`,
     whatToDo: [
       'Stay alert to the weather and be ready to head indoors.',
-      'If a Severe Thunderstorm Warning is issued, move inside a sturdy building, away from windows.',
+      'If a Severe Thunderstorm Warning is issued, move inside a sturdy building, away from windows. Get out of a mobile home, which strong winds can blow over.',
     ],
   },
   'Flash Flood Watch': {
     whatToDo: [
-      'Know how you’d get to higher ground quickly, especially near creeks and low spots.',
-      'If a Flash Flood Warning is issued, move to higher ground right away. Never drive through flooded roads.',
+      'Know how you’d get to higher ground quickly, especially in a flood-prone or low-lying area.',
+      'If a Flash Flood Warning is issued and you’re in a flood-prone area, move to higher ground right away. Never drive through flooded roads.',
     ],
   },
   'Flood Watch': {

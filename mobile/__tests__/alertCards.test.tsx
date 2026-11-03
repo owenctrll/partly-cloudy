@@ -65,7 +65,8 @@ describe('a watch that only lists places', () => {
   test('explains itself and says what to do, labeled as general advice', async () => {
     const shown = textOf(await render(<AlertDetailCard alert={watch} place="Stillwater" />));
     expect(shown).toContain('Tornadoes are possible in and near Stillwater.');
-    expect(shown).toContain('If a Tornado Warning is issued, take shelter right away.');
+    expect(shown).toContain('Keep your phone on. If a Tornado Warning is issued, take shelter right away.');
+    expect(shown).toContain('A mobile home or vehicle isn’t safe, so plan how you’d get to a sturdy building.');
     expect(shown).toContain('General safety advice. This alert didn’t include instructions.');
     expect(shown.join(' ')).not.toContain('following areas');
   });
@@ -95,7 +96,7 @@ describe('an alert with its own words', () => {
       <AlertDetailCard alert={{ ...watch, instruction: 'Listen to local officials.' }} place="Stillwater" />,
     ));
     expect(shown).toContain('Listen to local officials.');
-    expect(shown).not.toContain('If a Tornado Warning is issued, take shelter right away.');
+    expect(shown).not.toContain('Keep your phone on. If a Tornado Warning is issued, take shelter right away.');
   });
 });
 
