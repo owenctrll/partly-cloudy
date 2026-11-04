@@ -23,7 +23,28 @@ public class NwsService {
     // ObjectMapper for parsing JSON responses
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    // WeatherCache for caching NWS responses
+    private final WeatherCache weatherCache;
+
+    public NwsService(WeatherCache weatherCache) {
+        this.weatherCache = weatherCache;
+    }
+
+    // keep alerts short 
+    private static final long ALERT_TTL_MILLIS = 2 * 60 * 1000; // 2 minutes
+    private static final long HISTORY_TTL_MILLIS = 10 * 60 * 1000; // 10 minutes
+
     public List<WeatherAlert> getActiveAlerts(double latitude, double longitude) {
+        String key = WeatherCache.key("alerts", latitude, longitude);
+        return weatherCache.get(key, ALERT_TTL_MILLIS, () -> fetchActiveAlerts(latitude, longitude));
+    }
+
+    public List<WeatherAlert> getAlertHistory(double latitude, double longitude) {
+        String key = WeatherCache.key("history", latitude, longitude);
+        return weatherCache.get(key, HISTORY_TTL_MILLIS, () -> fetchAlertHistory(latitude, longitude));
+    }
+
+    public List<WeatherAlert> fetchActiveAlerts(double latitude, double longitude) {
         
         // Construct the URL for the NWS API request
         String url = "https://api.weather.gov/alerts/active?point="+ latitude + "," + longitude;        
@@ -70,7 +91,7 @@ public class NwsService {
     // keeps about the last 7 days. Each update or cancellation of an alert
     // is its own NWS message that lists the earlier ones in "references",
     // so only the last message in each chain is kept.
-    public List<WeatherAlert> getAlertHistory(double latitude, double longitude) {
+    public List<WeatherAlert> fetchAlertHistory(double latitude, double longitude) {
         String url = "https://api.weather.gov/alerts?status=actual&point=" + latitude + "," + longitude;
         List<WeatherAlert> history = new ArrayList<>();
 
