@@ -340,8 +340,20 @@ public Map<String, Object> getNotificationSettings(String uid) throws Exception 
 
         settings.put("channels", channels);
         settings.put("locations", new HashMap<String, Boolean>());
+
+        settings.put("favorites", new ArrayList<String>());
+        settings.put("favoritesOnly", false);  
     } else {
     settings = new HashMap<>(settings);
+
+    // Add defaults for users who saved settings before favorites existed.
+        if (!settings.containsKey("favorites")) {
+                settings.put("favorites", new ArrayList<String>());
+        }
+
+        if (!settings.containsKey("favoritesOnly")) {
+                settings.put("favoritesOnly", false);
+        }
 
     if (!settings.containsKey("notifyFor")) {
         String oldSeverity = (String) settings.get("minimumSeverity");

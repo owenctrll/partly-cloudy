@@ -42,6 +42,8 @@ export interface NotificationSettings {
   // Per-location choices keyed by SavedLocation.id. A location with no
   // entry falls back to its own notificationsEnabled.
   locations: Record<string, boolean>;
+  favorites: string[]; // Favorite locations, by SavedLocation.id, for the dashboard and map
+  favoritesOnly: boolean; // If true, only favorite locations are given notifications
 }
 
 // One chunk of an NWS alert description, e.g. label 'WHAT' + text, or a
