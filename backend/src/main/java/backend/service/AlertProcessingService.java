@@ -2,14 +2,17 @@
 package backend.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import backend.FirestoreService;
+import backend.NotificationService;
 import backend.model.WeatherAlert;
 
 @Service
@@ -21,16 +24,25 @@ public class AlertProcessingService {
     // nws service for retrieving active weather alerts
     private final NwsService nwsService;
 
+    // notification service for sending alerts through firebase
+    private final NotificationService notificationService;
+
+    // test user id, left empty unless configured
+    @Value("${FCM_TEST_UID:}")
+    private String testUid;
+
     // constructor for the services used by the alert processor
     public AlertProcessingService(
             FirestoreService firestoreService,
-            NwsService nwsService) {
+            NwsService nwsService,
+            NotificationService notificationService) {
 
         this.firestoreService = firestoreService;
         this.nwsService = nwsService;
+        this.notificationService = notificationService;
     }
 
-    // stores the user, saved location, and their preferred alert level
+    // stores the user, saved location, and notification preference
     private record SavedLocation(
             String uid,
             String locationId,
@@ -52,150 +64,166 @@ public class AlertProcessingService {
         }
     }
 
-    // checks active nws alerts for each unique saved location
+    // checks all saved locations without sending notifications
     public void checkAllSavedLocations() {
 
-        System.out.println("Starting automatic NWS alert check...");
+        try {
+            List<String> userIds = firestoreService.getAllUserIds();
+            processAlerts(userIds, false);
 
-        // stores each unique location and the users who saved it
+        } catch (Exception e) {
+            System.err.println(
+                    "Failed to check saved locations: " + e.getMessage());
+        }
+    }
+
+    // sends eligible alerts only to the configured test user
+    public void sendTestUserAlerts() throws Exception {
+
+        // do not allow test sending without a configured user
+        if (testUid == null || testUid.isBlank()) {
+            throw new IllegalStateException(
+                    "FCM_TEST_UID must be configured before sending");
+        }
+
+        processAlerts(List.of(testUid), true);
+    }
+
+    // retrieves saved locations, checks alerts, and optionally sends fcm
+    private void processAlerts(
+            List<String> userIds,
+            boolean sendNotifications) {
+
+        System.out.println("Starting NWS alert check...");
+
+        // stores the unique locations and the users who saved them
         Map<String, LocationGroup> groupedLocations =
                 new LinkedHashMap<>();
 
-        try {
-            // retrieve all user ids from firestore
-            List<String> userIds = firestoreService.getAllUserIds();
+        // cache registered devices during this processing cycle
+        Map<String, List<Map<String, Object>>> devicesByUser =
+                new HashMap<>();
 
-            // loop through each user
-            for (String uid : userIds) {
+        // loop through each user
+        for (String uid : userIds) {
 
-                try {
-                    // retrieve the users saved notification settings
-                    Map<String, Object> settings =
-                            firestoreService.getNotificationSettings(uid);
+            try {
+                // retrieve the users notification settings
+                Map<String, Object> settings =
+                        firestoreService.getNotificationSettings(uid);
 
-                    // skip users that have notifications disabled
-                    if (Boolean.FALSE.equals(settings.get("enabled"))) {
-                        continue;
-                    }
-
-                    // retrieve the users notification channels
-                    Object channelsValue = settings.get("channels");
-
-                    // skip users that have push notifications disabled
-                    if (channelsValue instanceof Map<?, ?> channels
-                            && Boolean.FALSE.equals(channels.get("push"))) {
-                        continue;
-                    }
-
-                    // retrieve the users preferred alert level
-                    String notifyFor = (String) settings.getOrDefault(
-                            "notifyFor", "prepare");
-
-                    // use the default if no valid preference is stored
-                    if (notifyFor == null ||
-                            (!notifyFor.equals("act")
-                                    && !notifyFor.equals("prepare")
-                                    && !notifyFor.equals("aware"))) {
-                        notifyFor = "prepare";
-                    }
-
-                    // retrieve the users saved locations
-                    List<Map<String, Object>> locations =
-                            firestoreService.getLocations(uid);
-
-                    // loop through each saved location
-                    for (Map<String, Object> location : locations) {
-
-                        // retrieve the saved location document id
-                        String locationId =
-                                (String) location.get("id");
-
-                        // retrieve the users individual location preferences
-                        Object locationSettings = settings.get("locations");
-
-                        // skip locations that have notifications disabled
-                        if (locationSettings instanceof Map<?, ?> locationPreferences
-                                && Boolean.FALSE.equals(
-                                        locationPreferences.get(locationId))) {
-                            continue;
-                        }
-
-                        // retrieve the location coordinates
-                        Object latValue = location.get("latitude");
-                        Object lonValue = location.get("longitude");
-
-                        // skip locations without numeric coordinates
-                        if (!(latValue instanceof Number)
-                                || !(lonValue instanceof Number)) {
-                            continue;
-                        }
-
-                        double latitude =
-                                ((Number) latValue).doubleValue();
-
-                        double longitude =
-                                ((Number) lonValue).doubleValue();
-
-                        // make sure coordinates are valid
-                        if (!Double.isFinite(latitude)
-                                || !Double.isFinite(longitude)
-                                || latitude < -90 || latitude > 90
-                                || longitude < -180 || longitude > 180) {
-                            continue;
-                        }
-
-                        // retrieve the place id used to identify locations
-                        String placeId = (String) location.get("placeId");
-
-                        // use coordinates if the location has no place id
-                        String key;
-
-                        if (placeId != null && !placeId.isBlank()) {
-                            key = "place:" + placeId.trim();
-                        } else {
-                            key = String.format(
-                                    Locale.US,
-                                    "coords:%.5f,%.5f",
-                                    latitude, longitude);
-                        }
-
-                        // create a group if the location is not already stored
-                        LocationGroup group =
-                                groupedLocations.computeIfAbsent(
-                                        key,
-                                        k -> new LocationGroup(
-                                                latitude, longitude));
-
-                        // store the user, location id, city, and alert preference
-                        group.savedLocations.add(
-                                new SavedLocation(
-                                        uid,
-                                        locationId,
-                                        (String) location.get("cityName"),
-                                        notifyFor));
-                    }
-
-                } catch (Exception e) {
-                    // continue checking other users if one fails
-                    System.err.println(
-                            "Failed to retrieve saved locations: "
-                                    + e.getMessage());
+                // skip users with notifications disabled
+                if (Boolean.FALSE.equals(settings.get("enabled"))) {
+                    continue;
                 }
-            }
 
-        } catch (Exception e) {
-            // handle errors when retrieving users
-            System.err.println(
-                    "Failed to retrieve users: " + e.getMessage());
-            return;
+                // check if the push notification channel is enabled
+                Object channelsValue = settings.get("channels");
+
+                if (channelsValue instanceof Map<?, ?> channels
+                        && Boolean.FALSE.equals(channels.get("push"))) {
+                    continue;
+                }
+
+                // retrieve the users preferred alert level
+                Object preferredLevel = settings.get("notifyFor");
+
+                String notifyFor =
+                        preferredLevel instanceof String
+                                ? (String) preferredLevel
+                                : "prepare";
+
+                // use the default if the stored value is invalid
+                if (!notifyFor.equals("act")
+                        && !notifyFor.equals("prepare")
+                        && !notifyFor.equals("aware")) {
+                    notifyFor = "prepare";
+                }
+
+                // retrieve this users saved locations
+                List<Map<String, Object>> locations =
+                        firestoreService.getLocations(uid);
+
+                for (Map<String, Object> location : locations) {
+
+                    String locationId =
+                            (String) location.get("id");
+
+                    // check if notifications are disabled for this location
+                    Object locationSettings = settings.get("locations");
+
+                    if (locationSettings instanceof Map<?, ?> preferences
+                            && Boolean.FALSE.equals(
+                                    preferences.get(locationId))) {
+                        continue;
+                    }
+
+                    // retrieve and validate the location coordinates
+                    Object latValue = location.get("latitude");
+                    Object lonValue = location.get("longitude");
+
+                    if (!(latValue instanceof Number)
+                            || !(lonValue instanceof Number)) {
+                        continue;
+                    }
+
+                    double latitude =
+                            ((Number) latValue).doubleValue();
+
+                    double longitude =
+                            ((Number) lonValue).doubleValue();
+
+                    if (!Double.isFinite(latitude)
+                            || !Double.isFinite(longitude)
+                            || latitude < -90 || latitude > 90
+                            || longitude < -180 || longitude > 180) {
+                        continue;
+                    }
+
+                    // use the place id to group matching saved locations
+                    String placeId = (String) location.get("placeId");
+
+                    String key;
+
+                    if (placeId != null && !placeId.isBlank()) {
+                        key = "place:" + placeId.trim();
+                    } else {
+                        key = String.format(
+                                Locale.US,
+                                "coords:%.5f,%.5f",
+                                latitude, longitude);
+                    }
+
+                    // create a group if this place has not been added
+                    LocationGroup group =
+                            groupedLocations.computeIfAbsent(
+                                    key,
+                                    k -> new LocationGroup(
+                                            latitude, longitude));
+
+                    // keep track of the user and saved location
+                    group.savedLocations.add(
+                            new SavedLocation(
+                                    uid,
+                                    locationId,
+                                    (String) location.get("cityName"),
+                                    notifyFor));
+
+                }
+
+            } catch (Exception e) {
+                // continue processing other users if one fails
+                System.err.println(
+                        "Failed to retrieve user locations: "
+                                + e.getMessage());
+            }
         }
 
-        // print the number of unique locations found
         System.out.println(
                 "Found " + groupedLocations.size()
                         + " unique saved locations");
 
-        // request active alerts once for each unique location
+        // check nws once for each grouped location
         for (LocationGroup group : groupedLocations.values()) {
 
             try {
@@ -207,25 +235,23 @@ public class AlertProcessingService {
                 String cityName =
                         group.savedLocations.get(0).cityName();
 
-                // print the location and number of active alerts
                 System.out.println(
                         "Checked " + cityName
                                 + ": " + alerts.size()
                                 + " active alerts");
 
-                // loop through any alerts detected for this location
+                // loop through each active nws alert
                 for (WeatherAlert alert : alerts) {
 
-                    // determine the alert level based on its nws event name
                     String alertLevel =
                             AlertLevelUtil.getAlertLevel(alert.getEvent());
 
                     int eligibleLocations = 0;
 
-                    // check each users notification preference for this alert
+                    // check which saved locations qualify
                     for (SavedLocation saved : group.savedLocations) {
 
-                        // skip users whose preferred level excludes this alert
+                        // skip alerts below the users selected level
                         if (!AlertLevelUtil.shouldNotify(
                                 alert.getEvent(),
                                 saved.notifyFor())) {
@@ -234,14 +260,133 @@ public class AlertProcessingService {
 
                         eligibleLocations++;
 
-                        // print the locations that would receive a notification
-                        System.out.println(
-                                "Eligible notification: "
-                                        + alert.getEvent()
-                                        + " for " + saved.cityName());
+                        // only log alerts when running the normal checker
+                        if (!sendNotifications) {
+
+                            System.out.println(
+                                    "Eligible notification: "
+                                            + alert.getEvent()
+                                            + " for " + saved.cityName());
+                            continue;
+                        }
+
+                        // retrieve the nws alert id for deduplication
+                        String alertId = alert.getId();
+
+                        if (alertId == null || alertId.isBlank()) {
+                            System.err.println(
+                                    "Skipping alert without an id");
+                            continue;
+                        }
+
+                        try {
+                            // retrieve registered devices once per user
+                            if (!devicesByUser.containsKey(saved.uid())) {
+
+                                devicesByUser.put(
+                                        saved.uid(),
+                                        firestoreService.getRegisteredDevices(
+                                                saved.uid()));
+                            }
+
+                            List<Map<String, Object>> devices =
+                                    devicesByUser.get(saved.uid());
+
+                            // send the alert separately to each device
+                            for (Map<String, Object> device : devices) {
+
+                                String deviceId =
+                                        (String) device.get("deviceId");
+
+                                String fcmToken =
+                                        (String) device.get("fcmToken");
+
+                                // skip incomplete device registrations
+                                if (deviceId == null || deviceId.isBlank()
+                                        || fcmToken == null
+                                        || fcmToken.isBlank()) {
+                                    continue;
+                                }
+
+                                // reserve the alert for this device
+                                String reservationId =
+                                        firestoreService.reserveAlert(
+                                                saved.uid(),
+                                                saved.locationId(),
+                                                alertId,
+                                                deviceId);
+
+                                // skip alerts that are already processed
+                                if (reservationId == null) {
+                                    System.out.println(
+                                            "Skipping duplicate alert");
+                                    continue;
+                                }
+
+                                // try sending the notification through fcm
+                                try {
+                                    notificationService.sendWeatherAlertToDevice(
+                                            fcmToken,
+                                            saved.locationId(),
+                                            saved.cityName(),
+                                            alert);
+
+                                } catch (Exception e) {
+
+                                    System.err.println(
+                                            "FCM send failed: "
+                                                    + e.getMessage());
+
+                                    // release the reservation so it can retry
+                                    firestoreService.releaseAlertReservation(
+                                            saved.uid(),
+                                            saved.locationId(),
+                                            alertId,
+                                            deviceId,
+                                            reservationId);
+
+                                    continue;
+                                }
+
+                                // record successful firebase acceptance
+                                try {
+                                    boolean markedSent =
+                                            firestoreService.markAlertSent(
+                                                    saved.uid(),
+                                                    saved.locationId(),
+                                                    alertId,
+                                                    deviceId,
+                                                    reservationId);
+
+                                    if (markedSent) {
+                                        System.out.println(
+                                                "FCM accepted alert: "
+                                                        + alert.getEvent()
+                                                        + " for "
+                                                        + saved.cityName());
+                                    } else {
+                                        System.err.println(
+                                                "FCM accepted alert but reservation "
+                                                        + "could not be marked sent");
+                                    }
+
+                                } catch (Exception e) {
+
+                                    // do not release after fcm accepted the message
+                                    System.err.println(
+                                            "FCM accepted alert but Firestore "
+                                                    + "update failed: "
+                                                    + e.getMessage());
+                                }
+                            }
+
+                        } catch (Exception e) {
+                            System.err.println(
+                                    "Failed to process registered devices: "
+                                            + e.getMessage());
+                        }
                     }
 
-                    // print the alert level and number of eligible locations
                     System.out.println(
                             "Alert: " + alert.getEvent()
                                     + " | Level: " + alertLevel
@@ -250,9 +395,9 @@ public class AlertProcessingService {
                 }
 
             } catch (Exception e) {
-                // one failed nws request should not stop the other checks
+                // continue checking other locations if one request fails
                 System.err.println(
-                        "Failed to retrieve NWS alerts: "
+                        "Failed to process NWS alerts: "
                                 + e.getMessage());
             }
         }

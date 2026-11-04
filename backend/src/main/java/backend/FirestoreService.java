@@ -27,15 +27,11 @@ import org.springframework.http.HttpStatus;
 // Marks this class as a Spring service so other backend classes can use it.
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
-
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.DocumentReference;
 
@@ -451,38 +447,44 @@ public List<Map<String,Object>> getRegisteredDevices(String uid)
         }
 
 
-    // creates a consistent document id for each alert and saved location
-    private String getSentAlertKey(
-            String locationId, String alertId) throws Exception {
+
+    // creates a unique document id for each alert, location, and device
+private String getSentAlertKey(
+            String locationId,
+            String alertId,
+            String deviceId) throws Exception {
+
+        // combine the location, alert, and device ids
+        String value = locationId + "\n" + alertId + "\n" + deviceId;
 
         // hash the ids because nws alert ids can contain slashes
-        String value = locationId + "\n" + alertId;
-
         byte[] hash = MessageDigest.getInstance("SHA-256")
                 .digest(value.getBytes(StandardCharsets.UTF_8));
 
         return HexFormat.of().formatHex(hash);
     }
 
-    // retrieves the firestore document used to track an alert
+    // retrieves the firestore record for an alert sent to a device
     private DocumentReference getSentAlertDocument(
-            String uid, String locationId, String alertId)
-            throws Exception {
+            String uid,
+            String locationId,
+            String alertId,
+            String deviceId) throws Exception {
 
         return firestore.collection("users")
                 .document(uid)
                 .collection("sentAlerts")
-                .document(getSentAlertKey(locationId, alertId));
+                .document(getSentAlertKey(locationId, alertId, deviceId));
     }
 
     // reserves an alert so multiple checks cannot send it at the same time
     // returns the reservation id, or null if already processed
     public String reserveAlert(
-            String uid, String locationId, String alertId)
+            String uid, String locationId, String alertId, String deviceId)
             throws Exception {
 
         DocumentReference reference =
-                getSentAlertDocument(uid, locationId, alertId);
+                getSentAlertDocument(uid, locationId, alertId, deviceId);
 
         String reservationId = UUID.randomUUID().toString();
 
@@ -520,6 +522,7 @@ public List<Map<String,Object>> getRegisteredDevices(String uid)
 
             data.put("alertId", alertId);
             data.put("locationId", locationId);
+            data.put("deviceId", deviceId);
             data.put("status", "pending");
             data.put("reservationId", reservationId);
             data.put("leaseExpiresAt", leaseExpiresAt);
@@ -537,10 +540,11 @@ public List<Map<String,Object>> getRegisteredDevices(String uid)
             String uid,
             String locationId,
             String alertId,
+            String deviceId,
             String reservationId) throws Exception {
 
         DocumentReference reference =
-                getSentAlertDocument(uid, locationId, alertId);
+                getSentAlertDocument(uid, locationId, alertId, deviceId);
 
         return firestore.runTransaction(transaction -> {
 
@@ -571,10 +575,11 @@ public List<Map<String,Object>> getRegisteredDevices(String uid)
             String uid,
             String locationId,
             String alertId,
+            String deviceId,
             String reservationId) throws Exception {
 
         DocumentReference reference =
-                getSentAlertDocument(uid, locationId, alertId);
+                getSentAlertDocument(uid, locationId, alertId, deviceId);
 
         firestore.runTransaction(transaction -> {
 
