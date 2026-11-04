@@ -21,7 +21,7 @@ import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLocations } from '../locations/LocationsContext';
-import { useDashboardSettings } from '../settings/DashboardSettingsContext';
+import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import type { AlertHistoryEntry, LocationWeather, WeatherAlert } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
@@ -46,7 +46,7 @@ const formatObservedAgo = (iso: string) => {
 export function DetailScreen({ navigation, route }: Props) {
     const { location, isCurrentLocation } = route.params;
     const { remove: removeLocation } = useLocations();
-    const { isFavorite, toggleFavorite } = useDashboardSettings();
+    const { isFavorite, toggleFavorite } = useNotificationSettings();
     const favorite = isFavorite(location.id);
     const [forecastView, setForecastView] = useState<'hourly' | 'daily'>('hourly');
     const [weather, setWeather] = useState<LocationWeather | undefined>(route.params.weather);

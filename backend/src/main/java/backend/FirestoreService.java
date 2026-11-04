@@ -41,8 +41,12 @@ public class FirestoreService {
 
         // Get the Firestore instance using the Firebase credentials
         // already configured by FirebaseConfig.java.
-        this.firestore = FirestoreOptions.getDefaultInstance()
-                .getService();
+        this(FirestoreOptions.getDefaultInstance().getService());
+    }
+
+    // Constructor allows tests to provide a mocked Firestore instance.
+    FirestoreService(Firestore firestore) {
+        this.firestore = firestore;
     }
 
     // Gets a user document from Firestore using the Firebase UID.
@@ -285,12 +289,23 @@ public void updateUser(String uid, String email, String displayName) throws Exce
 public void deleteUser(String uid) throws Exception {
     var userReference = firestore.collection("users").document(uid);
 
+    // Retrieve all saved locations belonging to the user.
     QuerySnapshot locations = userReference.collection("locations").get().get();
 
+    // Delete each saved location.
     for (DocumentSnapshot location : locations.getDocuments()) {
         location.getReference().delete().get();
     }
 
+    // Retrieve all registered devices belonging to the user.
+    QuerySnapshot devices = userReference.collection("devices").get().get();
+
+    // Delete each device and its stored FCM token.
+    for (DocumentSnapshot device : devices.getDocuments()) {
+        device.getReference().delete().get();
+    }
+
+    // Delete the user's main document after its subcollections are cleared.
     userReference.delete().get();
 }
 
@@ -325,8 +340,20 @@ public Map<String, Object> getNotificationSettings(String uid) throws Exception 
 
         settings.put("channels", channels);
         settings.put("locations", new HashMap<String, Boolean>());
+
+        settings.put("favorites", new ArrayList<String>());
+        settings.put("favoritesOnly", false);  
     } else {
     settings = new HashMap<>(settings);
+
+    // Add defaults for users who saved settings before favorites existed.
+        if (!settings.containsKey("favorites")) {
+                settings.put("favorites", new ArrayList<String>());
+        }
+
+        if (!settings.containsKey("favoritesOnly")) {
+                settings.put("favoritesOnly", false);
+        }
 
     if (!settings.containsKey("notifyFor")) {
         String oldSeverity = (String) settings.get("minimumSeverity");

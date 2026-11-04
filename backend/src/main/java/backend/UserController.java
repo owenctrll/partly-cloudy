@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
@@ -263,19 +264,22 @@ public class UserController {
 
         try {
             // Validate the settings before saving them.
-           if (!(requestBody.get("enabled") instanceof Boolean)
+            if (!(requestBody.get("enabled") instanceof Boolean)
                 || !(requestBody.get("notifyFor") instanceof String)
                 || !(requestBody.get("channels") instanceof Map<?, ?>)
-                || !(requestBody.get("locations") instanceof Map<?, ?>)) {
+                || !(requestBody.get("locations") instanceof Map<?, ?>)
+                || !(requestBody.get("favorites") instanceof List<?>)
+                || !(requestBody.get("favoritesOnly") instanceof Boolean)) {
 
                 throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Invalid notification settings"
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid notification settings"
                 );
             }
 
             Map<?, ?> channels = (Map<?, ?>) requestBody.get("channels");
             Map<?, ?> locations = (Map<?, ?>) requestBody.get("locations");
+            List<?> favorites = (List<?>) requestBody.get("favorites");
 
             if (!(channels.get("push") instanceof Boolean)
                     || !(channels.get("email") instanceof Boolean)) {
@@ -295,9 +299,20 @@ public class UserController {
                 }
             }
 
+            // Make sure every favorite is a valid location ID.
+            for (Object favorite : favorites) {
+                if (!(favorite instanceof String)
+                        || ((String) favorite).isBlank()) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Invalid favorite location ID"
+                    );
+                }
+            }
+
            String notifyFor = (String) requestBody.get("notifyFor");
 
-// Check that the alert level matches the frontend's supported values.
+            // Check that the alert level matches the frontend's supported values.
             if (!notifyFor.equals("act")
                     && !notifyFor.equals("prepare")
                     && !notifyFor.equals("aware")) {
@@ -307,6 +322,7 @@ public class UserController {
                         "Unsupported notification alert level"
                 );
             }
+            
             firestoreService.updateNotificationSettings(uid, requestBody);
 
             return Map.of(

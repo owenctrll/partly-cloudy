@@ -44,6 +44,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     email: false,
   },
   locations: {},
+  favorites: [],
+  favoritesOnly: false,
 };
 
 // Before alert levels were introduced, notification settings used
@@ -66,7 +68,7 @@ type StoredSettings = Partial<NotificationSettings> & {
 // Any missing settings are filled in with their default values.
 export function readStoredSettings(
   stored: StoredSettings,
-): NotificationSettings {
+  ): NotificationSettings {
   // Separate the older minimumSeverity field from the current settings.
   // We only want to use its value for the conversion below.
   const { minimumSeverity, ...rest } = stored;
@@ -94,6 +96,19 @@ export function readStoredSettings(
 
     // Store each location's notification preference using its ID.
     locations: { ...stored.locations },
+    
+    // Load saved favorites, or use an empty list for older accounts.
+    favorites: Array.isArray(stored.favorites)
+      ? stored.favorites.filter(
+          (favorite): favorite is string => typeof favorite === 'string',
+        )
+      : [],
+
+    // Load the favorites-only preference, or use false for older accounts.
+    favoritesOnly:
+      typeof stored.favoritesOnly === 'boolean'
+        ? stored.favoritesOnly
+        : false,
   };
 }
 
@@ -118,6 +133,7 @@ interface NotificationSettingsContextValue {
 
   // Functions used by the Settings screen to change individual preferences.
   setEnabled: (enabled: boolean) => void;
+  setFavoritesOnly: (enabled: boolean) => void;
   setNotifyFor: (level: AlertLevel) => void;
   setChannel: (channel: NotificationChannel, enabled: boolean) => void;
   setLocationEnabled: (locationId: string, enabled: boolean) => void;
@@ -127,6 +143,15 @@ interface NotificationSettingsContextValue {
 
   // Checks whether notifications are enabled for a particular location.
   isLocationEnabled: (location: SavedLocation) => boolean;
+
+  // Checks whether a saved location is in the user's favorites.
+  isFavorite: (locationId: string) => boolean;
+
+  // Adds or removes a favorite and immediately saves the change to Firestore.
+  toggleFavorite: (locationId: string) => Promise<boolean>;
+
+  // Migrate favorites from the old device-local dashboard settings.
+  migrateFavorites: (locationIds: string[]) => Promise<boolean>;
 }
 
 // Create the context that allows notification preferences
@@ -174,12 +199,29 @@ export function NotificationSettingsProvider({
   // from the backend for the current signed-in user.
   const hasLoadedSettingsRef = useRef(false);
 
+  // Track an in-progress settings request so other functions can wait for it.
+  const settingsLoadPromiseRef = useRef<Promise<void> | null>(null);
+
+  // Identifies the latest settings load so older requests
+  // cannot change the loading state or error for a newer account.
+  const settingsLoadIdRef = useRef(0);
+
   // Keep the latest saved locations available while preferences load.
   const savedLocationsRef = useRef<SavedLocation[]>([]);
 
   // Keep location synchronization requests in order so a newer
   // location list cannot be overwritten by an older request.
   const locationSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Keep all notification-settings writes in order.
+  // This prevents simultaneous saves from overwriting each other's changes.
+  const settingsWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Keep a reference to the latest settings-loading function.
+  // This allows the authentication listener to call it safely.
+  const loadSettingsRef = useRef<(force?: boolean) => Promise<void>>(
+    async () => {},
+  );
 
   // Update the ref whenever the settings change.
   // This keeps it synchronized with the React state.
@@ -191,13 +233,14 @@ export function NotificationSettingsProvider({
   // This prevents one user's notification preferences from carrying
   // over when another user signs in on the same device.
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(getAuth(), () => {
+    const unsubscribe = onAuthStateChanged(getAuth(), user => {
       // Increase the revision so an older request cannot treat
       // the previous account's settings as the current version.
+      settingsLoadIdRef.current += 1;
       revisionRef.current += 1;
 
       // Reset the preferences and request status for the new account.
-      // The correct preferences will be retrieved when Settings opens.
+      // The correct preferences are retrieved as soon as the user signs in, or when the Settings screen opens.
       settingsRef.current = DEFAULT_NOTIFICATION_SETTINGS;
       setSettings(DEFAULT_NOTIFICATION_SETTINGS);
       setDirty(false);
@@ -207,6 +250,15 @@ export function NotificationSettingsProvider({
       savingRef.current = false;
       hasLoadedSettingsRef.current = false;
       savedLocationsRef.current = [];
+      locationSyncQueueRef.current = Promise.resolve();
+      settingsWriteQueueRef.current = Promise.resolve();
+      settingsLoadPromiseRef.current = null;
+
+      // Retrieve notification settings as soon as a user signs in.
+      // This makes favorites available to the Dashboard at startup.
+      if (user) {
+        void loadSettingsRef.current(true);
+      }
     });
 
     // Remove the Firebase listener when the provider is unmounted.
@@ -215,16 +267,17 @@ export function NotificationSettingsProvider({
 
   // Retrieve the signed-in user's notification preferences from the backend.
   // The Settings screen will call this when it opens.
-  const loadSettings = async (): Promise<void> => {
+  const loadSettings = React.useCallback(async (force = false): Promise<void> => {
     // Do not load over unsaved changes or while a save is running.
     // Otherwise, the response could overwrite changes the user just made.
-    if (dirty || savingRef.current) {
+    if ((!force && dirty) || savingRef.current) {
       return;
     }
 
     // Remember which version of the settings existed when loading started.
     // If anything changes during the request, we will not overwrite it.
     const startingRevision = revisionRef.current;
+    const startingLoadId = settingsLoadIdRef.current;
 
     setLoading(true);
     setSaveError(null);
@@ -241,6 +294,7 @@ export function NotificationSettingsProvider({
        // Do not overwrite any changes made while the request was running.
       if (
         revisionRef.current !== startingRevision ||
+        settingsLoadIdRef.current !== startingLoadId ||
         savingRef.current
       ) {
         return;
@@ -286,19 +340,75 @@ export function NotificationSettingsProvider({
       // The backend preferences have now been successfully retrieved.
       hasLoadedSettingsRef.current = true;
     } catch (error) {
-      setSaveError(
-        error instanceof Error
-          ? error.message
-          : 'Could not load notification settings.',
-      );
+      if (settingsLoadIdRef.current === startingLoadId) {
+        setSaveError(
+          error instanceof Error
+            ? error.message
+            : 'Could not load notification settings.',
+        );
+      }
     } finally {
-      setLoading(false);
+      if (settingsLoadIdRef.current === startingLoadId) {
+        setLoading(false);
+      }
     }
-  };
+  }, [dirty]);
+
+  // Start a settings request, or wait for the request already in progress.
+  const startSettingsLoad = React.useCallback((force = false): Promise<void> => {
+    if (settingsLoadPromiseRef.current) {
+      return settingsLoadPromiseRef.current;
+    }
+
+    const loadRequest = loadSettings(force);
+    settingsLoadPromiseRef.current = loadRequest;
+
+    // Clear the tracked request when it finishes.
+    const clearLoadRequest = () => {
+      if (settingsLoadPromiseRef.current === loadRequest) {
+        settingsLoadPromiseRef.current = null;
+      }
+    };
+
+    void loadRequest.then(clearLoadRequest, clearLoadRequest);
+
+    return loadRequest;
+  }, [loadSettings]);
+
+  loadSettingsRef.current = startSettingsLoad;
+
+  // Save notification settings through a shared queue.
+  // This ensures that only one Firestore update runs at a time.
+  const saveSettingsToBackend = React.useCallback(
+    (settingsToSave: NotificationSettings): Promise<void> => {
+      // Record which account requested this save.
+      const userId = getAuth().currentUser?.uid;
+
+    if (!userId) {
+      return Promise.reject(
+        new Error('No user is currently signed in.'),
+      );
+    }
+
+    // Wait for earlier settings updates before starting this one.
+    const saveRequest = settingsWriteQueueRef.current.then(async () => {
+      // Do not let a previous account's queued save affect another account.
+      if (getAuth().currentUser?.uid !== userId) {
+        throw new Error('Account changed before settings could be saved.');
+      }
+
+      await updateNotificationSettings(settingsToSave);
+    });
+
+    // Keep the queue usable even if a save request fails.
+    settingsWriteQueueRef.current = saveRequest.catch(() => {});
+
+    return saveRequest;
+  }, []);
 
   // Save all notification preferences together in one backend request.
   // This will be called when the user leaves Settings or the app backgrounds.
-  const saveSettings = async (): Promise<boolean> => {
+  const saveSettings = React.useCallback(async (): Promise<boolean> => {
     // If nothing has changed, there is no need to send a request.
     if (!dirty) {
       return true;
@@ -321,7 +431,7 @@ export function NotificationSettingsProvider({
     try {
       // Send the complete notification preferences object to the backend.
       // The backend saves it under the signed-in user's Firestore document.
-      await updateNotificationSettings(settingsToSave);
+      await saveSettingsToBackend(settingsToSave);
 
       // Only mark the settings as saved if the user has not made
       // additional changes since this request started.
@@ -345,7 +455,7 @@ export function NotificationSettingsProvider({
       savingRef.current = false;
       setSaving(false);
     }
-  };
+  }, [dirty, saveSettingsToBackend]);
 
   // Update the temporary notification preferences without contacting
   // the backend. The user can change multiple settings before saving.
@@ -363,9 +473,144 @@ export function NotificationSettingsProvider({
     setSettings(previous => updater(previous));
   };
 
+    // Add or remove a location from favorites and save the change immediately.
+  const toggleFavorite = React.useCallback(async (
+    locationId: string,
+  ): Promise<boolean> => {
+    // Make sure the user's saved preferences have loaded before changing favorites.
+    if (!hasLoadedSettingsRef.current) {
+      await loadSettingsRef.current(true);
+    }
+
+    // Do not save a favorite if the settings could not be loaded.
+    if (!hasLoadedSettingsRef.current) {
+      return false;
+    }
+
+    // Read the latest settings so other preference changes are preserved.
+    const previous = settingsRef.current;
+
+    // Check whether this location is already a favorite.
+    const alreadyFavorite = previous.favorites.includes(locationId);
+
+    // Create the updated favorites list.
+    const updatedFavorites = alreadyFavorite
+      ? previous.favorites.filter(id => id !== locationId)
+      : [...previous.favorites, locationId];
+
+    // Keep every other notification preference unchanged.
+    const updatedSettings: NotificationSettings = {
+      ...previous,
+      favorites: updatedFavorites,
+    };
+
+    // Update the local settings immediately.
+    revisionRef.current += 1;
+    const currentRevision = revisionRef.current;
+
+    settingsRef.current = updatedSettings;
+    setSettings(updatedSettings);
+    setDirty(true);
+    setSaveError(null);
+
+    try {
+      // Save the complete settings object to Firestore.
+      await saveSettingsToBackend(updatedSettings);
+
+      // Only mark the settings as saved if no newer changes occurred.
+      if (revisionRef.current === currentRevision) {
+        setDirty(false);
+      }
+
+      return true;
+    } catch (error) {
+      // Keep the favorite change locally if the save fails.
+      // The dirty flag allows the user to retry saving later.
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not save favorite location.',
+      );
+
+      return false;
+    }
+  }, [saveSettingsToBackend]);
+
+  // Migrate favorites from the old device-local dashboard settings.
+  const migrateFavorites = React.useCallback(async (
+    locationIds: string[],
+  ): Promise<boolean> => {
+    // Make sure the user's Firestore settings have loaded first.
+    if (!hasLoadedSettingsRef.current) {
+      await loadSettingsRef.current(true);
+    }
+
+    // Do not migrate if settings could not be loaded.
+    if (!hasLoadedSettingsRef.current) {
+      return false;
+    }
+
+    // Read the latest settings from the context.
+    const previous = settingsRef.current;
+
+    // Merge local favorites with existing Firestore favorites.
+    // Set removes duplicate location IDs.
+    const mergedFavorites = Array.from(
+      new Set([...previous.favorites, ...locationIds]),
+    );
+
+    // Check whether the merged list actually changed.
+    const favoritesUnchanged =
+      mergedFavorites.length === previous.favorites.length &&
+      mergedFavorites.every(
+        (id, index) => id === previous.favorites[index],
+      );
+
+    // Nothing needs to be saved if Firestore already has these favorites.
+    if (favoritesUnchanged) {
+      return true;
+    }
+
+    // Preserve all other notification preferences.
+    const updatedSettings: NotificationSettings = {
+      ...previous,
+      favorites: mergedFavorites,
+    };
+
+    // Update the local settings immediately.
+    revisionRef.current += 1;
+    const currentRevision = revisionRef.current;
+
+    settingsRef.current = updatedSettings;
+    setSettings(updatedSettings);
+    setDirty(true);
+    setSaveError(null);
+
+    try {
+      // Save the merged settings to Firestore.
+      await saveSettingsToBackend(updatedSettings);
+
+      // Mark settings as saved only if no newer changes occurred.
+      if (revisionRef.current === currentRevision) {
+        setDirty(false);
+      }
+
+      return true;
+    } catch (error) {
+      // Keep the local copy so the migration can be retried.
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Could not migrate favorite locations.',
+      );
+
+      return false;
+    }
+  }, [saveSettingsToBackend]);
+
   // Keep notification preferences synchronized with saved locations
   // and persist location additions or removals immediately.
-  const syncLocations = (savedLocations: SavedLocation[]): Promise<void> => {
+  const syncLocations = React.useCallback((savedLocations: SavedLocation[]): Promise<void> => {
     // Keep the latest location list available to pending requests.
     savedLocationsRef.current = savedLocations;
 
@@ -374,12 +619,12 @@ export function NotificationSettingsProvider({
       // Retrieve the backend preferences if they have not loaded yet.
       // This allows location changes to work even if Settings was never opened.
       if (!hasLoadedSettingsRef.current) {
-        const response = await fetchNotificationSettings();
-        const normalized = readStoredSettings(response);
+        await loadSettingsRef.current(true);
+      }
 
-        settingsRef.current = normalized;
-        setSettings(normalized);
-        hasLoadedSettingsRef.current = true;
+      // Stop if the backend settings could not be loaded.
+      if (!hasLoadedSettingsRef.current) {
+        throw new Error('Could not load notification settings.');
       }
 
       // Use the latest settings so other notification preferences
@@ -426,7 +671,7 @@ export function NotificationSettingsProvider({
 
      try {
         // Save the complete notification settings object to the backend.
-        await updateNotificationSettings(updatedSettings);
+        await saveSettingsToBackend(updatedSettings);
 
         // Only mark the settings as saved if no newer changes occurred.
         if (revisionRef.current === currentRevision) {
@@ -448,7 +693,7 @@ export function NotificationSettingsProvider({
     locationSyncQueueRef.current = syncRequest.catch(() => {});
 
     return syncRequest;
-  };
+  }, [saveSettingsToBackend]);
 
   // Make the current preferences and their update functions
   // available to the rest of the app through the context.
@@ -459,13 +704,18 @@ export function NotificationSettingsProvider({
       saving,
       dirty,
       saveError,
-      loadSettings,
+      loadSettings: startSettingsLoad,
       saveSettings,
 
       // Enable or disable all notifications without changing
       // the user's other notification preferences.
       setEnabled: enabled =>
         updateDraft(previous => ({ ...previous, enabled })),
+
+      // Enable or disable notifications for favorites only without changing
+      // the user's other notification preferences.
+      setFavoritesOnly: enabled =>
+        updateDraft(previous => ({ ...previous, favoritesOnly: enabled })),
 
       // Change which alert level the user wants to receive.
       setNotifyFor: notifyFor =>
@@ -495,8 +745,17 @@ export function NotificationSettingsProvider({
       // Otherwise, use the location's default notification setting.
       isLocationEnabled: location =>
         settings.locations[location.id] ?? location.notificationsEnabled,
+      
+      // Check whether a location is currently favorited.
+      isFavorite: locationId => settings.favorites.includes(locationId),
+
+      // Toggle a location's favorite status and save it immediately.
+      toggleFavorite,
+
+      // Migrate favorites from the old device-local dashboard settings.
+      migrateFavorites,
     }),
-    [settings, loading, saving, dirty, saveError, syncLocations],
+    [settings, loading, saving, dirty, saveError, startSettingsLoad, saveSettings, syncLocations, toggleFavorite, migrateFavorites],
   );
 
   // Provide the context value to all child components.
