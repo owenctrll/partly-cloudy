@@ -59,6 +59,25 @@ public class FirestoreService {
         return future.get();
     }
 
+
+    // Retrieves all user IDs for automatic weather alert checks.
+    public List<String> getAllUserIds() throws Exception {
+
+        QuerySnapshot snapshot = firestore
+                .collection("users")
+                .get()
+                .get();
+
+        List<String> userIds = new ArrayList<>();
+
+        for (DocumentSnapshot document : snapshot.getDocuments()) {
+            userIds.add(document.getId());
+        }
+
+        return userIds;
+    }
+
+
     // Creates a basic user document in Firestore.
     public void createUser(
             String uid,
@@ -399,6 +418,7 @@ public void registerDevice(
                 .get();
 }
 
+// retrieve all registered devices for given uid (user)
 public List<Map<String,Object>> getRegisteredDevices(String uid)
         throws Exception {
                 QuerySnapshot snapshot = firestore
