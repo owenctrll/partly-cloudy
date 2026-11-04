@@ -32,19 +32,37 @@ public class ForecastService {
         private final RestTemplate restTemplate = new RestTemplate();
         private final ObjectMapper objectMapper = new ObjectMapper();
 
+        // WeatherCache is a shared in-memory cache for NWS responses, used to avoid repeated calls to the NWS API for the same data within a short time frame.
+        private final WeatherCache weatherCache;
+
+        public ForecastService(WeatherCache weatherCache) {
+                this.weatherCache = weatherCache;
+        }
+
+        private static final long points_TTL_MILLIS = 24L * 60 * 60 * 1000; // 24 hours
+        private static final long forecast_TTL_MILLIS = 10L * 60 * 1000; // 10 minutes
+
+        public WeatherResponse getCurrentWeather(double latitude, double longitude) {
+                String key = WeatherCache.key("forecast", latitude, longitude);
+                return weatherCache.get(key, forecast_TTL_MILLIS, () -> fetchCurrentWeather(latitude, longitude));
+        }
+
+        private JsonNode getPoints(double latitude, double longitude) {
+                String key = WeatherCache.key("points", latitude, longitude);
+                return weatherCache.get(key, points_TTL_MILLIS, () -> getJson(NWS_BASE + "/points/" + latitude + "," + longitude));
+        }
+
         /*
         * Retrieves current observations and forecasts for a location.
         */
-        public WeatherResponse getCurrentWeather(
+        public WeatherResponse fetchCurrentWeather(
                 double latitude, double longitude) {
 
                 validateCoordinates(latitude, longitude);
 
                 try {
                         // Step 1: Find the NWS forecast grid and related URLs.
-                        JsonNode points = getJson(
-                                NWS_BASE + "/points/" + latitude + "," + longitude);
-
+                        JsonNode points = getPoints(latitude, longitude);
                         JsonNode pointProperties = points.path("properties");
 
                         String stationsUrl =

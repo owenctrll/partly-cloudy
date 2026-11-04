@@ -33,7 +33,7 @@ class ForecastServiceStationTest {
     private final Map<String, String> reports = new HashMap<>();
     private final List<String> requested = new ArrayList<>();
 
-    private final ForecastService service = new ForecastService() {
+    private final ForecastService service = new ForecastService(new WeatherCache()) {
         @Override
         JsonNode getJson(String url) {
             requested.add(url);
