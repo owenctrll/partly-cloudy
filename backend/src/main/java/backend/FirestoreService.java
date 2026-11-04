@@ -30,6 +30,16 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.UUID;
+
+import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.DocumentReference;
+
+
 @Service
 public class FirestoreService {
 
@@ -439,4 +449,150 @@ public List<Map<String,Object>> getRegisteredDevices(String uid)
 
         return devices;
         }
+
+
+    // creates a consistent document id for each alert and saved location
+    private String getSentAlertKey(
+            String locationId, String alertId) throws Exception {
+
+        // hash the ids because nws alert ids can contain slashes
+        String value = locationId + "\n" + alertId;
+
+        byte[] hash = MessageDigest.getInstance("SHA-256")
+                .digest(value.getBytes(StandardCharsets.UTF_8));
+
+        return HexFormat.of().formatHex(hash);
+    }
+
+    // retrieves the firestore document used to track an alert
+    private DocumentReference getSentAlertDocument(
+            String uid, String locationId, String alertId)
+            throws Exception {
+
+        return firestore.collection("users")
+                .document(uid)
+                .collection("sentAlerts")
+                .document(getSentAlertKey(locationId, alertId));
+    }
+
+    // reserves an alert so multiple checks cannot send it at the same time
+    // returns the reservation id, or null if already processed
+    public String reserveAlert(
+            String uid, String locationId, String alertId)
+            throws Exception {
+
+        DocumentReference reference =
+                getSentAlertDocument(uid, locationId, alertId);
+
+        String reservationId = UUID.randomUUID().toString();
+
+        // reservations expire after 5 minutes if processing is interrupted
+        long leaseExpiresAt =
+                System.currentTimeMillis() + 5 * 60 * 1000;
+
+        return firestore.runTransaction(transaction -> {
+
+            // check whether this alert already has a record
+            DocumentSnapshot document =
+                    transaction.get(reference).get();
+
+            if (document.exists()) {
+
+                String status = document.getString("status");
+                Long existingLease =
+                        document.getLong("leaseExpiresAt");
+
+                // do not send an alert that was already sent
+                if ("sent".equals(status)) {
+                    return null;
+                }
+
+                // do not send an alert another process is handling
+                if ("pending".equals(status)
+                        && existingLease != null
+                        && existingLease > System.currentTimeMillis()) {
+                    return null;
+                }
+            }
+
+            // store the alert and its current reservation
+            Map<String, Object> data = new HashMap<>();
+
+            data.put("alertId", alertId);
+            data.put("locationId", locationId);
+            data.put("status", "pending");
+            data.put("reservationId", reservationId);
+            data.put("leaseExpiresAt", leaseExpiresAt);
+            data.put("reservedAt", Timestamp.now());
+
+            transaction.set(reference, data);
+
+            return reservationId;
+
+        }).get();
+    }
+
+    // marks an alert as sent after firebase accepts the notification
+    public boolean markAlertSent(
+            String uid,
+            String locationId,
+            String alertId,
+            String reservationId) throws Exception {
+
+        DocumentReference reference =
+                getSentAlertDocument(uid, locationId, alertId);
+
+        return firestore.runTransaction(transaction -> {
+
+            DocumentSnapshot document =
+                    transaction.get(reference).get();
+
+            // make sure the reservation still belongs to this process
+            if (!document.exists()
+                    || !"pending".equals(document.getString("status"))
+                    || !reservationId.equals(
+                            document.getString("reservationId"))) {
+                return false;
+            }
+
+            // update the alert record after successful sending
+            transaction.update(reference, Map.of(
+                    "status", "sent",
+                    "sentAt", Timestamp.now()
+            ));
+
+            return true;
+
+        }).get();
+    }
+
+    // removes a failed reservation so the alert can be retried
+    public void releaseAlertReservation(
+            String uid,
+            String locationId,
+            String alertId,
+            String reservationId) throws Exception {
+
+        DocumentReference reference =
+                getSentAlertDocument(uid, locationId, alertId);
+
+        firestore.runTransaction(transaction -> {
+
+            DocumentSnapshot document =
+                    transaction.get(reference).get();
+
+            // only remove the reservation if it still belongs to us
+            if (document.exists()
+                    && "pending".equals(document.getString("status"))
+                    && reservationId.equals(
+                            document.getString("reservationId"))) {
+
+                transaction.delete(reference);
+            }
+
+            return null;
+
+        }).get();
+    }
+
 }
