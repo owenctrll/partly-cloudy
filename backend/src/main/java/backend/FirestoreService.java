@@ -398,4 +398,25 @@ public void registerDevice(
                 .set(deviceData)
                 .get();
 }
+
+public List<Map<String,Object>> getRegisteredDevices(String uid)
+        throws Exception {
+                QuerySnapshot snapshot = firestore
+                        .collection("users")
+                        .document(uid)
+                        .collection("devices")
+                        .get()
+                        .get();
+        List<Map<String, Object>> devices = new ArrayList();
+
+        for(DocumentSnapshot document : snapshot.getDocuments()) {
+                Map<String, Object> deviceData =
+                        new HashMap<>(document.getData());
+
+                deviceData.put("deviceId", document.getId());
+                devices.add(deviceData);
+        }
+
+        return devices;
+        }
 }
