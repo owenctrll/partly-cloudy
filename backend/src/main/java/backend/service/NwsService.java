@@ -19,18 +19,30 @@ import tools.jackson.databind.ObjectMapper;
 public class NwsService {
     // RestTemplate for making HTTP requests
     private final RestTemplate restTemplate = new RestTemplate();
-    
+
     // ObjectMapper for parsing JSON responses
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // WeatherCache for caching NWS responses
     private final WeatherCache weatherCache;
 
-    public NwsService(WeatherCache weatherCache) {
-        this.weatherCache = weatherCache;
-    }
 
-    // keep alerts short 
+public NwsService(WeatherCache weatherCache) {
+    this.weatherCache = weatherCache;
+    // apply custom user-agent so NWS can identify the application
+    restTemplate.getInterceptors().add((request, body, execution) -> {
+        request.getHeaders().set(
+            "User-Agent",
+            "PartlyCloudy/1.0 (contact: owen.cantrell@okstate.edu)"
+        );
+        request.getHeaders().set("Accept", "application/geo+json");
+
+        return execution.execute(request, body);
+    });
+}
+
+
+    // keep alerts short
     private static final long ALERT_TTL_MILLIS = 2 * 60 * 1000; // 2 minutes
     private static final long HISTORY_TTL_MILLIS = 10 * 60 * 1000; // 10 minutes
 
@@ -45,10 +57,10 @@ public class NwsService {
     }
 
     public List<WeatherAlert> fetchActiveAlerts(double latitude, double longitude) {
-        
+
         // Construct the URL for the NWS API request
-        String url = "https://api.weather.gov/alerts/active?point="+ latitude + "," + longitude;        
-        
+        String url = "https://api.weather.gov/alerts/active?point="+ latitude + "," + longitude;
+
         //list to hold the weather alerts retrieved from the NWS API
         List<WeatherAlert> alerts = new ArrayList<>();
 
@@ -76,7 +88,7 @@ public class NwsService {
                     if (properties == null) {
                         continue;
                     }
-                    
+
                     alerts.add(toWeatherAlert(feature, properties));
                 }
             }
