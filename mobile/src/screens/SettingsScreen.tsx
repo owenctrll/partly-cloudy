@@ -19,11 +19,11 @@ import { version as appVersion } from '../../package.json';
 // useFocusEffect runs code when this screen becomes active.
 import { useFocusEffect } from '@react-navigation/native';
 
-// SPRINT 3: settings layout + notification preferences.
+// Settings screen for account, appearance, dashboard, and notifications.
 //
-// Notification choices are saved on-device only (see
-// NotificationSettingsContext) — nothing delivers notifications yet.
-// Locations are the user's saved locations (locations/LocationsContext).
+// Notification preferences and favorite locations are saved in Firestore
+// through NotificationSettingsContext. Dashboard display preferences remain
+// stored on this device.
 //
 // The screen keeps the dashboard's sky tint (passed in the route). Alerts
 // are chosen by level, the same Take action / Be prepared / Be aware the
@@ -64,12 +64,13 @@ export function SettingsScreen({ navigation, route }: Props) {
     loadSettings,
     saveSettings,
     setEnabled,
+    setFavoritesOnly,
     setNotifyFor,
     setChannel,
     setLocationEnabled,
     isLocationEnabled,
   } = useNotificationSettings();
-  const { showCurrentLocation, setShowCurrentLocation, clearFavorites } = useDashboardSettings();
+  const { showCurrentLocation, setShowCurrentLocation } = useDashboardSettings();
   const [deletingAccount, setDeletingAccount] = useState(false);
   const user = getCurrentUser();
   // The sign-up name lives in the backend profile, not on the Firebase
@@ -227,18 +228,34 @@ export function SettingsScreen({ navigation, route }: Props) {
       {
         text: 'Sign out',
         style: 'destructive',
-        // App.tsx's onAuthStateChanged swaps back to the login screen.
-        onPress: () => signOut().catch(e => Alert.alert('Couldn’t sign out', String(e))),
+        onPress: async () => {
+          try {
+            // Save notification preferences before signing out.
+            const saved = await saveSettingsRef.current();
+
+            if (!saved) {
+              Alert.alert(
+                'Couldn’t save notification settings',
+                'Your changes could not be saved. You are still signed in. Please try again.',
+              );
+              return;
+            }
+
+            // Only sign out after the save succeeds.
+            await signOut();
+          } catch (e) {
+            Alert.alert('Couldn’t sign out', e instanceof Error ? e.message : String(e));
+          }
+        },
       },
     ]);
   };
 
   const handleDeleteAccount = async (password: string) => {
     await deleteAccount(password);
-    // Favorites and the older notification choices are kept on the phone, so
-    // the backend can't remove them. Theme and location choices stay: they
-    // belong to the device, and the next account would want them too.
-    clearFavorites();
+    // Notification preferences and favorites are stored in Firestore
+    // and are removed through the backend account-deletion process.
+    // Theme and location choices stay because they belong to the device.
     await removeStored(STORAGE_KEYS.notifications);
   };
 
@@ -409,6 +426,33 @@ export function SettingsScreen({ navigation, route }: Props) {
         </View>
         {notificationsOff && (
           <Text style={styles.sectionCaption}>Turn on weather alerts to choose the rest.</Text>
+        )}
+
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowLabel, dim]}>
+                Favorited locations only
+              </Text>
+              <Text style={[styles.rowCaption, dim]}>
+                Receive alerts only for locations you've favorited.
+              </Text>
+            </View>
+            <Switch
+              value={settings.favoritesOnly}
+              onValueChange={setFavoritesOnly}
+              disabled={notificationsOff}
+              accessibilityLabel="Favorited locations only"
+              {...choiceSwitchColors}
+            />
+          </View>
+        </View>
+        {settings.enabled &&
+          settings.favoritesOnly &&
+          settings.favorites.length === 0 && (
+          <Text style={[styles.sectionCaption, styles.warningCaption]}>
+            You haven't favorited any locations yet. No weather alerts will be sent until you favorite at least one location.
+          </Text>
         )}
       </View>
 

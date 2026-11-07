@@ -18,6 +18,7 @@ import { useCurrentLocation } from '../locations/useCurrentLocation';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
+import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 
 // SPRINT 2: navigation wired via React Navigation (was a manual state swap
 // in App.tsx last sprint — that broke the Android hardware back button,
@@ -53,7 +54,8 @@ export function DashboardScreen() {
     refreshInBackground: refreshCurrentInBackground,
     requestPermission,
   } = useCurrentLocation();
-  const { setShowCurrentLocation, favoriteIds, isFavorite } = useDashboardSettings();
+  const { setShowCurrentLocation } = useDashboardSettings();
+  const { settings } = useNotificationSettings();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
   const [allAlerts, setAllAlerts] = useState<Record<string, WeatherAlert[]>>({});
@@ -115,10 +117,10 @@ export function DashboardScreen() {
       return alertA ? -1 : alertB ? 1 : 0;
     });
     return {
-      favorites: byUrgency.filter(loc => favoriteIds.includes(loc.id)),
-      others: byUrgency.filter(loc => !favoriteIds.includes(loc.id)),
+      favorites: byUrgency.filter(loc => settings.favorites.includes(loc.id)),
+      others: byUrgency.filter(loc => !settings.favorites.includes(loc.id)),
     };
-  }, [locations, alerts, favoriteIds]);
+  }, [locations, alerts, settings.favorites]);
 
   // The dashboard takes its tint from the current location's sky, or from
   // the first place in the list when there's no current location.
@@ -293,7 +295,7 @@ export function DashboardScreen() {
             weatherLoading={weatherLoading}
             activeAlert={alerts[item.id]}
             moreAlerts={Math.max((allAlerts[item.id]?.length ?? 0) - 1, 0)}
-            isFavorite={isFavorite(item.id)}
+            isFavorite={settings.favorites.includes(item.id)}
             onPress={() => openDetail(item)}
           />
         )}

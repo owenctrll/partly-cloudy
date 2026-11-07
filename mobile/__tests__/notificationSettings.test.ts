@@ -33,8 +33,27 @@ describe('readStoredSettings', () => {
       notifyFor: 'act',
       channels: { push: false, email: true },
       locations: { abc: false },
+      favorites: [],
+      favoritesOnly: false,
     });
   });
+
+  test('preserves saved favorite locations', () => {
+    const settings = readStoredSettings({
+      favorites: ['location-1', 'location-2'],
+    });
+
+    expect(settings.favorites).toEqual(['location-1', 'location-2']);
+  });
+
+  test('preserves the favorites-only setting', () => {
+    const settings = readStoredSettings({
+      favoritesOnly: true,
+    });
+
+    expect(settings.favoritesOnly).toBe(true);
+  });
+
 });
 
 describe('notifiesFor', () => {
