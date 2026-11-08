@@ -1,4 +1,3 @@
-
 package backend.service;
 
 import java.util.ArrayList;
@@ -69,7 +68,7 @@ public class AlertProcessingService {
 
         try {
             List<String> userIds = firestoreService.getAllUserIds();
-            processAlerts(userIds, false);
+            processAlerts(userIds, false, null);
 
         } catch (Exception e) {
             System.err.println(
@@ -79,20 +78,37 @@ public class AlertProcessingService {
 
     // sends eligible alerts only to the configured test user
     public void sendTestUserAlerts() throws Exception {
-
-        // do not allow test sending without a configured user
-        if (testUid == null || testUid.isBlank()) {
-            throw new IllegalStateException(
-                    "FCM_TEST_UID must be configured before sending");
+        sendTestUserAlerts(null);
         }
 
-        processAlerts(List.of(testUid), true);
+        // do not allow test sending without a configured user
+     public void sendTestUserAlerts(WeatherAlert simulatedAlert) throws Exception {
+        if (testUid == null || testUid.isBlank()) {
+            throw new IllegalStateException("FCM_TEST_UID must be configured before sending");
+        }
+
+        processAlerts(List.of(testUid), true, simulatedAlert);
     }
 
+        // ensures only one alert processing run is active at a time
+        private final java.util.concurrent.atomic.AtomicBoolean running =
+           new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        public boolean sendAlertsToAllUsers() throws Exception {
+                if (!running.compareAndSet(false, true)) {
+                        return false;
+       }
+                try {
+                        List<String> userIds = firestoreService.getAllUserIds();
+                        processAlerts(userIds, true, null);
+                         return true;
+                } finally {
+                        running.set(false);
+                }
+        }
+
     // retrieves saved locations, checks alerts, and optionally sends fcm
-    private void processAlerts(
-            List<String> userIds,
-            boolean sendNotifications) {
+    private void processAlerts(List<String> userIds, boolean sendNotifications, WeatherAlert simulatedAlert) {
 
         System.out.println("Starting NWS alert check...");
 
@@ -227,10 +243,8 @@ public class AlertProcessingService {
         for (LocationGroup group : groupedLocations.values()) {
 
             try {
-                List<WeatherAlert> alerts =
-                        nwsService.getActiveAlerts(
-                                group.latitude,
-                                group.longitude);
+                // retrieve the active nws alerts for this location (from cache if already checked)
+                List<WeatherAlert> alerts = simulatedAlert != null ? List.of(simulatedAlert) : nwsService.fetchActiveAlerts(group.latitude, group.longitude);
 
                 String cityName =
                         group.savedLocations.get(0).cityName();
