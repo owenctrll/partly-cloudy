@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { useThemedStyles } from '../theme/ThemeContext';
 import type { ForecastConfidence, ForecastersTake } from '../types';
+import { describeWhen } from '../utils/alertTime';
 
 // The detail screen's AI feature: what the NWS forecasters are thinking,
 // summarized from their Area Forecast Discussion. It sits high on the
@@ -18,8 +19,14 @@ const CONFIDENCE_LABEL: Record<ForecastConfidence, string> = {
   high: 'High confidence',
 };
 
-const formatIssued = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// Offices issue a new discussion about every 6 hours, so a take older than
+// this is one the backend kept because it couldn't make a new one. It still
+// shows, but says how old it is right under the headline.
+const STALE_AFTER_MS = 12 * 60 * 60 * 1000;
+
+export function isStaleTake(issuedAt: string, now: Date = new Date()): boolean {
+  return now.getTime() - new Date(issuedAt).getTime() > STALE_AFTER_MS;
+}
 
 interface Props {
   take: ForecastersTake;
@@ -30,6 +37,8 @@ export function ForecastersTakeCard({ take }: Props) {
   const [open, setOpen] = useState(false);
 
   const level = CONFIDENCE_LEVEL[take.confidence];
+  const issued = describeWhen(take.issuedAt);
+  const stale = isStaleTake(take.issuedAt);
   return (
     <View style={styles.card}>
       <Pressable
@@ -37,7 +46,8 @@ export function ForecastersTakeCard({ take }: Props) {
         style={({ pressed }) => [styles.padded, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Forecaster’s Take. ${take.headline}. ${CONFIDENCE_LABEL[take.confidence]}.`}
+        accessibilityLabel={`Forecaster’s Take. ${take.headline}. ${CONFIDENCE_LABEL[take.confidence]}.${
+          stale ? ` Older summary, issued ${issued}.` : ''}`}
         accessibilityHint={open ? 'Shows less' : 'Shows the full summary'}
       >
         <View style={styles.titleRow}>
@@ -53,6 +63,7 @@ export function ForecastersTakeCard({ take }: Props) {
           </View>
         </View>
         <Text style={styles.headline}>{take.headline}</Text>
+        {stale && <Text style={styles.muted}>Older summary · issued {issued}</Text>}
         <Text style={styles.more}>{open ? 'Show less  ⌃' : 'Read more  ⌄'}</Text>
       </Pressable>
 
@@ -75,7 +86,7 @@ export function ForecastersTakeCard({ take }: Props) {
             </View>
           )}
           <Text style={styles.muted}>
-            From the NWS {take.office} forecast discussion, issued {formatIssued(take.issuedAt)}. Summarized by AI.
+            From the NWS {take.office} forecast discussion, issued {issued}. Summarized by AI.
           </Text>
         </View>
       )}

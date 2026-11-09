@@ -1,6 +1,11 @@
+import React from 'react';
+import { Text } from 'react-native';
+import ReactTestRenderer from 'react-test-renderer';
 import { getAuth } from '@react-native-firebase/auth';
+import { ForecastersTakeCard, isStaleTake } from '../src/components/ForecastersTakeCard';
 import { fetchForecastersTake, toForecastersTake } from '../src/services/forecastersTake';
-import type { SavedLocation } from '../src/types';
+import { ThemeProvider } from '../src/theme/ThemeContext';
+import type { ForecastersTake, SavedLocation } from '../src/types';
 
 const stillwater = {
   id: 'stillwater',
@@ -73,3 +78,58 @@ describe('fetchForecastersTake', () => {
     await expect(fetchForecastersTake(stillwater)).rejects.toThrow('503');
   });
 });
+
+describe('ForecastersTakeCard', () => {
+  const take: ForecastersTake = {
+    headline: 'Blizzard Warning for Thompson Pass Monday into Tuesday',
+    confidence: 'medium',
+    confidenceReason: 'Computer models agree on the storm.',
+    keyPoints: ['Monday: Heavy snow and wind at Thompson Pass.', 'Tuesday: Snow turns to rain.'],
+    whatCouldChange: '',
+    office: 'Anchorage, AK',
+    issuedAt: new Date().toISOString(),
+  };
+
+  async function render(card: ForecastersTake) {
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(async () => {
+      renderer = ReactTestRenderer.create(<ThemeProvider><ForecastersTakeCard take={card} /></ThemeProvider>);
+    });
+    return renderer;
+  }
+  const textOf = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+    renderer.root.findAllByType(Text).map(node => React.Children.toArray(node.props.children).join(''));
+  const open = (renderer: ReactTestRenderer.ReactTestRenderer) =>
+    ReactTestRenderer.act(async () => renderer.root.findAll(node =>
+      node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')[0].props.onPress());
+
+  test('folded, it shows the headline and confidence only', async () => {
+    const shown = textOf(await render(take));
+    expect(shown).toContain(take.headline);
+    expect(shown).toContain('Medium confidence');
+    expect(shown).not.toContain(take.keyPoints[0]);
+    expect(shown.some(t => t.startsWith('Older summary'))).toBe(false);
+  });
+
+  test('opened, it shows the points and source, and skips an empty "What could change"', async () => {
+    const renderer = await render(take);
+    await open(renderer);
+    const shown = textOf(renderer);
+    expect(shown).toContain(take.keyPoints[1]);
+    expect(shown).not.toContain('What could change');
+    expect(shown.some(t => t.startsWith('From the NWS Anchorage, AK forecast discussion'))).toBe(true);
+  });
+
+  test('a take from more than 12 hours ago says how old it is', async () => {
+    const old = new Date(Date.now() - 20 * 60 * 60 * 1000).toISOString();
+    const shown = textOf(await render({ ...take, issuedAt: old }));
+    expect(shown.some(t => t.startsWith('Older summary · issued'))).toBe(true);
+  });
+
+  test('isStaleTake uses a 12-hour limit', () => {
+    const now = new Date('2026-11-09T18:00:00Z');
+    expect(isStaleTake('2026-11-09T06:30:00Z', now)).toBe(false);
+    expect(isStaleTake('2026-11-09T05:30:00Z', now)).toBe(true);
+  });
+});
+
