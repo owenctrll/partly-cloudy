@@ -1,9 +1,11 @@
 package backend.service;
 
+import java.time.Duration;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -18,6 +20,11 @@ public class GeminiService {
     private static final String GEMINI_BASE_URL =
             "https://generativelanguage.googleapis.com/v1beta/models/";
 
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration NWS_READ_TIMEOUT = Duration.ofSeconds(10);
+    // Gemini usually answers in a few seconds, but long discussions can take longer.
+    private static final Duration GEMINI_READ_TIMEOUT = Duration.ofSeconds(30);
+
     private final RestClient nwsClient;
     private final RestClient geminiClient;
     private final ObjectMapper objectMapper;
@@ -29,7 +36,8 @@ public class GeminiService {
             ObjectMapper objectMapper,
             ForecastService forecastService,
             @Value("${gemini.api-key}") String geminiApiKey,
-            @Value("${gemini.model:gemini-2.5-flash}") String geminiModel) {
+            // Default model is set in application.properties (GEMINI_MODEL overrides it).
+            @Value("${gemini.model}") String geminiModel) {
 
         this.objectMapper = objectMapper;
         this.forecastService = forecastService;
@@ -38,6 +46,7 @@ public class GeminiService {
 
         this.nwsClient = RestClient.builder()
                 .baseUrl(NWS_BASE_URL)
+                .requestFactory(timeouts(NWS_READ_TIMEOUT))
                 .defaultHeader("User-Agent",
                         "PartlyCloudy/1.0 (weather information app)")
                 .defaultHeader("Accept", "application/geo+json")
@@ -45,7 +54,17 @@ public class GeminiService {
 
         this.geminiClient = RestClient.builder()
                 .baseUrl(GEMINI_BASE_URL)
+                .requestFactory(timeouts(GEMINI_READ_TIMEOUT))
                 .build();
+    }
+
+    // Without timeouts a hung NWS or Gemini request would hold the server
+    // thread (and the user's request) open indefinitely.
+    private static SimpleClientHttpRequestFactory timeouts(Duration readTimeout) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT);
+        factory.setReadTimeout(readTimeout);
+        return factory;
     }
 
     /**
