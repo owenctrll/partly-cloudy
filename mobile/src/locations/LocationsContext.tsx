@@ -44,7 +44,9 @@ export function LocationsProvider({ children }: { children: React.ReactNode }) {
   // Persist notification preferences whenever the saved-location list changes.
   // This works even when the user never opens the Settings screen.
   useEffect(() => {
-    if (!loading) {
+    // Do not synchronize until the initial location request succeeds.
+    // An empty list after a failed request must not delete saved preferences.
+    if (!loading && !loadFailed) {
       syncLocations(locations).catch(error => {
         console.warn(
           'Could not synchronize location notification settings',
@@ -52,7 +54,7 @@ export function LocationsProvider({ children }: { children: React.ReactNode }) {
         );
       });
     }
-  }, [locations, loading, syncLocations]);
+  }, [locations, loading, loadFailed, syncLocations]);
 
   const reload = useCallback(async () => {
     try {
