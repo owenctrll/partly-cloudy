@@ -80,6 +80,23 @@ class GeminiServiceTest {
     }
 
     @Test
+    void alertSentences_findsWarningsWithTheirPlaces() throws IOException {
+        List<String> afc = GeminiService.alertSentences(GeminiService.cleanDiscussion(fixture("afc.txt")));
+        assertTrue(afc.contains("Blizzard Warning has been issued for Thompson Pass Monday into Tuesday."),
+                afc.toString());
+
+        List<String> ajk = GeminiService.alertSentences(GeminiService.cleanDiscussion(fixture("ajk.txt")));
+        assertTrue(ajk.stream().anyMatch(s -> s.startsWith("High Wind Warning for Prince of Wales Island")),
+                ajk.toString());
+        assertTrue(ajk.stream().noneMatch(s -> s.contains("AKZ") || s.contains("PKZ")), ajk.toString());
+    }
+
+    @Test
+    void alertSentences_isEmptyOnAQuietDay() throws IOException {
+        assertEquals(List.of(), GeminiService.alertSentences(GeminiService.cleanDiscussion(fixture("oun.txt"))));
+    }
+
+    @Test
     void issuedLine_readsTheHeaderTime() throws IOException {
         assertEquals("510 AM CST Mon Nov 9 2026", GeminiService.issuedLine(fixture("oun.txt")));
         assertEquals(null, GeminiService.issuedLine("no header"));
@@ -147,6 +164,12 @@ class GeminiServiceTest {
         summary.setWhatCouldChange("The upper-level low could slow down.");
 
         assertEquals(List.of("wave", "precipitation", "trough", "tonight", "upper-level"),
+                GeminiService.bannedWords(summary));
+
+        summary = summaryWith("Rain late in the period",
+                "Friday: A closed low and low pressure system bring rain.");
+        summary.setConfidenceReason("Medium range guidance agrees.");
+        assertEquals(List.of("closed low", "low pressure", "the period", "medium range", "guidance"),
                 GeminiService.bannedWords(summary));
     }
 

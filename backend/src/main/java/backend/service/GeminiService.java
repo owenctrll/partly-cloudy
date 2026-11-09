@@ -104,11 +104,17 @@ public class GeminiService {
                     "No Area Forecast Discussion is currently available for office " + office);
         }
 
+        return discussionFrom(office, productId, textValue(product, "issuanceTime"), productText);
+    }
+
+    /** Builds a Discussion from an AFD's raw text (also used to test saved discussions). */
+    public static Discussion discussionFrom(String office, String productId, String issuedAt,
+            String productText) {
         return new Discussion(
                 office,
                 officeName(productText, office),
                 productId,
-                textValue(product, "issuanceTime"),
+                issuedAt,
                 issuedLine(productText),
                 cleanDiscussion(productText));
     }
@@ -183,9 +189,10 @@ public class GeminiService {
     private static final List<Pattern> BANNED = List.of(
             Pattern.compile("\\b(today|tonight|tomorrow)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(?<!heat |cold )\\bwaves?\\b", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\b(disturbances?|shortwaves?|upper[- ]level|upper lows?|aloft"
-                    + "|advection|ensembles?|deterministic|precipitation|benign"
-                    + "|boundary layer|vorticity)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(disturbances?|shortwaves?|upper[- ]level|upper lows?|closed lows?"
+                    + "|aloft|advection|ensembles?|deterministic|precipitation|benign"
+                    + "|boundary layer|vorticity|guidance|medium[- ]range|the period"
+                    + "|(low|high) pressure)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\b(troughs?|ridges?)\\b"),
             Pattern.compile("\\bCAPE\\b"));
 
@@ -285,6 +292,32 @@ public class GeminiService {
         return m.find() ? m.group().strip() : null;
     }
 
+    // "Blizzard Warning", "Winter Storm Watch", "Wind Advisory"
+    private static final Pattern ALERT_NAME = Pattern.compile(
+            "\\b[A-Z][a-z]+( [A-Z][a-z]+)* (Warning|Watch|Advisory)\\b");
+    // NWS zone codes like AKZ319 or PKZ641, which mean nothing to readers.
+    private static final Pattern ZONE_CODE = Pattern.compile("\\b[A-Z]{2}[CZ]\\d{3}\\b");
+    private static final int MAX_ALERT_SENTENCES = 6;
+
+    /**
+     * The discussion's sentences about watches, warnings and advisories,
+     * e.g. "Blizzard Warning has been issued for Thompson Pass Monday into
+     * Tuesday." They're handed to Gemini as a separate list, because it tended
+     * to drop the places and make a local warning sound area-wide.
+     */
+    static List<String> alertSentences(String discussion) {
+        String flat = discussion.replaceAll("\\s+", " ");
+        Set<String> found = new LinkedHashSet<>();
+        for (String sentence : flat.split("(?<=[.!?])\\s+")) {
+            String s = sentence.replaceFirst("^[*-]\\s*", "").strip();
+            if (ALERT_NAME.matcher(s).find() && !ZONE_CODE.matcher(s).find()
+                    && s.length() <= 300 && found.size() < MAX_ALERT_SENTENCES) {
+                found.add(s);
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
     /** "National Weather Service Norman OK" becomes "Norman, OK". */
     static String officeName(String productText, String fallback) {
         Matcher m = OFFICE_LINE.matcher(productText.replace("\r\n", "\n"));
@@ -314,8 +347,10 @@ public class GeminiService {
               temperatures the way it does ("mid 70s", "near 80"). Leave out times
               of day written as clock times, model names and run times.
             - Keep regional differences. If something applies to part of the area
-              (north, south, near the Red River), say which part. Don't make a
-              threat sound area-wide when it isn't.
+              (north, south, near the Red River), say which part. When a warning
+              or hazard is for named places (Thompson Pass, the Southern Edwards
+              Plateau), name them, in the headline too. Don't make a threat sound
+              area-wide when it isn't.
             - Don't make anything sound more or less dangerous than the forecasters
               do. Don't contradict NWS watches, warnings or advisories.
             - Don't give advice or instructions of your own.
@@ -323,14 +358,17 @@ public class GeminiService {
             Writing rules:
             - Plain words a 12-year-old would understand. "Cold front", "storm",
               "rain", "wind", "humidity" and "fog" are fine. Weather-office words
-              are not: "wave", "disturbance", "upper low", "upper-level", "trough",
-              "ridge", "shortwave", "system", "reinforcing", "surface winds",
-              "boundary layer", "CAPE", "ensemble", "deterministic", "advection",
-              "benign", "aloft". Never write "precipitation": say rain, snow or
-              storms, whichever it is. Say what they mean for the weather people
-              will feel: "an approaching wave" becomes "a storm", "a storm
-              system" becomes "a storm". "Computer models" or "forecast models"
-              is fine.
+              are not: "wave", "disturbance", "upper low", "closed low",
+              "upper-level", "trough", "ridge", "shortwave", "system", "low
+              pressure", "high pressure", "reinforcing", "surface winds",
+              "boundary layer", "CAPE", "ensemble", "deterministic", "guidance",
+              "medium range", "the period", "advection", "benign", "aloft".
+              Never write "precipitation": say rain, snow or storms, whichever
+              it is. Say what they mean for the weather people will feel: "an
+              approaching wave", "a storm system" and "a low pressure system"
+              all become "a storm"; "guidance" becomes "computer models"; "late
+              in the period" becomes "late in the week". "Computer models" or
+              "forecast models" is fine.
             - Name days, never "today", "tonight" or "tomorrow", in every field
               including the headline: the summary is read hours after it's
               written. You'll be told when the discussion
@@ -344,10 +382,17 @@ public class GeminiService {
             Fields:
             - keyPoints: 2 to 4 points in time order, each under 25 words, each
               written as "<When>: <one sentence>", for example "Wednesday night:
-              Rain moves in from the west." Cover the next several days. Each
-              day or night appears in only one key point. If the discussion mentions
-              severe weather, flooding, fire danger, winter weather or dangerous
-              heat or cold, it must be a key point.
+              Rain moves in from the west." <When> can be a span ("Saturday to
+              Monday"). Each day or night appears in only one key point. Cover
+              the next several days.
+              Hazards come first when choosing what to include. Severe weather,
+              flooding, high rivers, fire danger, snow, ice, blizzards, high
+              wind, frost or freeze, and dangerous heat or cold each must be a key
+              point, with when and where. The discussion's KEY MESSAGES and WHAT
+              HAS CHANGED sections are the forecasters' own priorities: every
+              hazard in them must be covered. To make room, merge or drop
+              ordinary days, never a hazard, and never repeat the same thing on
+              two days.
             - whatCouldChange: one or two sentences on the biggest uncertainty the
               forecasters mention and what it would mean for the reader, for
               example a storm track that could bring rain or keep it away. Use an
@@ -396,6 +441,14 @@ public class GeminiService {
         String userText = "Area Forecast Discussion from the NWS office in " + officeName
                 + (issued == null ? "" : ", issued " + issued)
                 + ":\n\n" + discussion;
+
+        List<String> alerts = alertSentences(discussion);
+        if (!alerts.isEmpty()) {
+            userText += "\n\nWatches, warnings and advisories this discussion mentions. Each one"
+                    + " must be in keyPoints with the places it names, word for word; if it's in"
+                    + " the headline, name those places there too:\n- "
+                    + String.join("\n- ", alerts);
+        }
 
         List<Map<String, Object>> contents = new ArrayList<>();
         contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", userText))));
