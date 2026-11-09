@@ -20,7 +20,7 @@ import backend.model.WeatherAlert;
  * Checks that the public get* methods go through the cache. NwsService is a spy,
  * so the real NWS calls (fetchActiveAlerts / fetchAlertHistory) are replaced with
  * stubs and the tests count how many times they run. fetchActiveAlerts and
- * fetchAlertHistory must not be private, or Mockito cannot stub them.
+ * fetchAlertHistory are package-private (not private) so Mockito can stub them.
  */
 class NwsServiceCacheTest {
 
