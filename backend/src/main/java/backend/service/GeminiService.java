@@ -21,15 +21,18 @@ public class GeminiService {
     private final RestClient nwsClient;
     private final RestClient geminiClient;
     private final ObjectMapper objectMapper;
+    private final ForecastService forecastService;
     private final String geminiApiKey;
     private final String geminiModel;
 
     public GeminiService(
             ObjectMapper objectMapper,
+            ForecastService forecastService,
             @Value("${gemini.api-key}") String geminiApiKey,
             @Value("${gemini.model:gemini-2.5-flash}") String geminiModel) {
 
         this.objectMapper = objectMapper;
+        this.forecastService = forecastService;
         this.geminiApiKey = geminiApiKey;
         this.geminiModel = geminiModel;
 
@@ -52,10 +55,9 @@ public class GeminiService {
      */
     public GeminiSummary getSummaryForLocation(double lat, double lon) {
         // Find the NWS forecast office and the city/state for these coordinates.
-        JsonNode pointsResponse = nwsClient.get()
-                .uri("/points/{lat},{lon}", lat, lon)
-                .retrieve()
-                .body(JsonNode.class);
+        // Uses ForecastService's cached points lookup, so this is usually
+        // already loaded from when the forecast for this location was fetched.
+        JsonNode pointsResponse = forecastService.getPoints(lat, lon);
 
         JsonNode properties = requireNode(pointsResponse, "properties");
         JsonNode relativeLocation = requireNode(properties, "relativeLocation");
