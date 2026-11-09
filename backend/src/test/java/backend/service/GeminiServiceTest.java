@@ -129,6 +129,37 @@ class GeminiServiceTest {
                 """)));
     }
 
+    private static GeminiSummary summaryWith(String headline, String... keyPoints) {
+        GeminiSummary summary = new GeminiSummary();
+        summary.setHeadline(headline);
+        summary.setKeyPoints(List.of(keyPoints));
+        summary.setConfidenceReason("Computer models agree.");
+        summary.setWhatCouldChange("");
+        return summary;
+    }
+
+    @Test
+    void bannedWords_catchesJargonAndDayWords() {
+        GeminiSummary summary = summaryWith(
+                "Fog and drizzle possible tonight followed by a cooldown",
+                "Sunday: An approaching wave brings Precipitation.",
+                "Monday: A trough moves in.");
+        summary.setWhatCouldChange("The upper-level low could slow down.");
+
+        assertEquals(List.of("wave", "precipitation", "trough", "tonight", "upper-level"),
+                GeminiService.bannedWords(summary));
+    }
+
+    @Test
+    void bannedWords_allowsPlainWordsAndPlaceNames() {
+        GeminiSummary summary = summaryWith(
+                "A heat wave builds Tuesday, then storms Thursday",
+                "Monday night: Fog near Oak Ridge and Cape Girardeau.",
+                "Wednesday: A cold front brings cooler air and rain.");
+
+        assertEquals(List.of(), GeminiService.bannedWords(summary));
+    }
+
     @Test
     void unsupportedNumbers_catchesNumbersNotInTheDiscussion() throws IOException {
         String discussion = GeminiService.cleanDiscussion(fixture("oun.txt"));

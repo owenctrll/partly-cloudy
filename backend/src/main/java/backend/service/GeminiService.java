@@ -119,24 +119,25 @@ public class GeminiService {
      * result by the discussion's product ID.
      */
     public GeminiSummary summarize(Discussion discussion) {
-        JsonNode geminiResponse = geminiClient.post()
-                .uri("/{model}:generateContent", geminiModel)
-                .header("x-goog-api-key", geminiApiKey)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(buildRequest(discussion.officeName(), discussion.issuedLine(), discussion.text()))
-                .retrieve()
-                .body(JsonNode.class);
+        String answer = askGemini(discussion, null, null);
+        GeminiSummary summary = toSummary(parseJson(answer));
 
-        JsonNode takeJson;
-        try {
-            takeJson = objectMapper.readTree(extractGeminiText(geminiResponse));
-        } catch (Exception exception) {
-            throw new IllegalStateException(
-                    "Gemini returned a summary that could not be parsed as JSON.",
-                    exception);
+        // The prompt bans jargon and "today"/"tonight", but the model still
+        // slips sometimes. Ask once more, naming the words; if they're still
+        // there, don't show it.
+        List<String> banned = bannedWords(summary);
+        if (!banned.isEmpty()) {
+            String feedback = "Your answer used words the reader won't understand or that "
+                    + "will be wrong later in the day: " + String.join(", ", banned)
+                    + ". Rewrite the same answer without them, following every rule.";
+            summary = toSummary(parseJson(askGemini(discussion, answer, feedback)));
+            banned = bannedWords(summary);
+            if (!banned.isEmpty()) {
+                throw new IllegalStateException(
+                        "Gemini's summary still uses banned words: " + banned);
+            }
         }
 
-        GeminiSummary summary = toSummary(takeJson);
         summary.setOffice(discussion.officeName());
         summary.setOfficeId(discussion.office());
         summary.setIssuedAt(discussion.issuedAt());
@@ -151,6 +152,60 @@ public class GeminiService {
         }
 
         return summary;
+    }
+
+    // One Gemini request. With a previous answer and feedback, asks for a rewrite.
+    private String askGemini(Discussion discussion, String previousAnswer, String feedback) {
+        JsonNode geminiResponse = geminiClient.post()
+                .uri("/{model}:generateContent", geminiModel)
+                .header("x-goog-api-key", geminiApiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(buildRequest(discussion.officeName(), discussion.issuedLine(),
+                        discussion.text(), previousAnswer, feedback))
+                .retrieve()
+                .body(JsonNode.class);
+        return extractGeminiText(geminiResponse);
+    }
+
+    private JsonNode parseJson(String text) {
+        try {
+            return objectMapper.readTree(text);
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Gemini returned a summary that could not be parsed as JSON.",
+                    exception);
+        }
+    }
+
+    // Words the prompt bans, as they'd show up in the summary. "Wave" is
+    // fine in "heat wave"; trough and ridge only in lower case, so place
+    // names like "Oak Ridge" pass; "CAPE" only in capitals, for "Cape Girardeau".
+    private static final List<Pattern> BANNED = List.of(
+            Pattern.compile("\\b(today|tonight|tomorrow)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(?<!heat |cold )\\bwaves?\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(disturbances?|shortwaves?|upper[- ]level|upper lows?|aloft"
+                    + "|advection|ensembles?|deterministic|precipitation|benign"
+                    + "|boundary layer|vorticity)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(troughs?|ridges?)\\b"),
+            Pattern.compile("\\bCAPE\\b"));
+
+    /** Banned words in the summary's text, lower-cased, in the order found. */
+    static List<String> bannedWords(GeminiSummary summary) {
+        List<String> texts = new ArrayList<>(summary.getKeyPoints());
+        texts.add(summary.getHeadline());
+        texts.add(summary.getConfidenceReason());
+        texts.add(summary.getWhatCouldChange());
+
+        Set<String> found = new LinkedHashSet<>();
+        for (String text : texts) {
+            for (Pattern pattern : BANNED) {
+                Matcher m = pattern.matcher(text == null ? "" : text);
+                while (m.find()) {
+                    found.add(m.group().toLowerCase());
+                }
+            }
+        }
+        return new ArrayList<>(found);
     }
 
     /** Fetches and summarizes the latest discussion, with no caching (for trying prompts). */
@@ -268,14 +323,17 @@ public class GeminiService {
             Writing rules:
             - Plain words a 12-year-old would understand. "Cold front", "storm",
               "rain", "wind", "humidity" and "fog" are fine. Weather-office words
-              are not: "upper low", "upper-level", "trough", "ridge", "shortwave",
-              "system", "reinforcing", "surface winds", "boundary layer", "CAPE",
-              "ensemble", "advection", "benign", "aloft". Never write
-              "precipitation": say rain, snow or storms, whichever it is.
-              Say what they mean for the weather people will feel ("rain",
-              "cooler air", "a storm system" becomes "a storm").
-            - Name days, never "today", "tonight" or "tomorrow": the summary is
-              read hours after it's written. You'll be told when the discussion
+              are not: "wave", "disturbance", "upper low", "upper-level", "trough",
+              "ridge", "shortwave", "system", "reinforcing", "surface winds",
+              "boundary layer", "CAPE", "ensemble", "deterministic", "advection",
+              "benign", "aloft". Never write "precipitation": say rain, snow or
+              storms, whichever it is. Say what they mean for the weather people
+              will feel: "an approaching wave" becomes "a storm", "a storm
+              system" becomes "a storm". "Computer models" or "forecast models"
+              is fine.
+            - Name days, never "today", "tonight" or "tomorrow", in every field
+              including the headline: the summary is read hours after it's
+              written. You'll be told when the discussion
               was issued; use that to turn the discussion's "today" and "tonight"
               into day names ("Monday", "Monday night", "this weekend"). Never
               use dates.
@@ -312,7 +370,8 @@ public class GeminiService {
               away, belongs in whatCouldChange and doesn't lower confidence.
             """;
 
-    private Map<String, Object> buildRequest(String officeName, String issued, String discussion) {
+    private Map<String, Object> buildRequest(String officeName, String issued, String discussion,
+            String previousAnswer, String feedback) {
         Map<String, Object> schema = Map.of(
                 "type", "OBJECT",
                 "properties", Map.of(
@@ -338,11 +397,16 @@ public class GeminiService {
                 + (issued == null ? "" : ", issued " + issued)
                 + ":\n\n" + discussion;
 
+        List<Map<String, Object>> contents = new ArrayList<>();
+        contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", userText))));
+        if (previousAnswer != null && feedback != null) {
+            contents.add(Map.of("role", "model", "parts", List.of(Map.of("text", previousAnswer))));
+            contents.add(Map.of("role", "user", "parts", List.of(Map.of("text", feedback))));
+        }
+
         return Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", INSTRUCTIONS))),
-                "contents", List.of(Map.of(
-                        "role", "user",
-                        "parts", List.of(Map.of("text", userText)))),
+                "contents", contents,
                 "generationConfig", Map.of(
                         "temperature", 0.2,
                         "responseMimeType", "application/json",
