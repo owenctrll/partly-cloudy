@@ -84,10 +84,13 @@ export function ForecastersTakeCard({ take }: Props) {
               </View>
             ))}
           </View>
-          <View style={styles.changeBox}>
-            <Text style={styles.changeLabel}>What could change</Text>
-            <Text style={styles.text}>{take.whatCouldChange}</Text>
-          </View>
+          {/* Empty when the discussion names no uncertainty. */}
+          {take.whatCouldChange.trim() !== '' && (
+            <View style={styles.changeBox}>
+              <Text style={styles.changeLabel}>What could change</Text>
+              <Text style={styles.text}>{take.whatCouldChange}</Text>
+            </View>
+          )}
           <Text style={styles.muted}>
             From the NWS {take.office} forecast discussion, issued {formatIssued(take.issuedAt)}. Summarized by AI.
           </Text>
