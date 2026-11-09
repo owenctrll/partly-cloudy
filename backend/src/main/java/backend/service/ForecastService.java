@@ -47,7 +47,10 @@ public class ForecastService {
                 return weatherCache.get(key, forecast_TTL_MILLIS, () -> fetchCurrentWeather(latitude, longitude));
         }
 
-        private JsonNode getPoints(double latitude, double longitude) {
+        // NWS /points lookup (forecast office, grid, city/state, forecast URLs),
+        // cached for 24 hours. Public so other services (e.g. GeminiService)
+        // share the cached copy instead of asking NWS again.
+        public JsonNode getPoints(double latitude, double longitude) {
                 String key = WeatherCache.key("points", latitude, longitude);
                 return weatherCache.get(key, points_TTL_MILLIS, () -> getJson(NWS_BASE + "/points/" + latitude + "," + longitude));
         }
