@@ -1,7 +1,7 @@
 package backend.controller;
 
 import backend.model.GeminiSummary;
-import backend.service.GeminiService;
+import backend.service.ForecastersTakeService;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
@@ -15,14 +15,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * The Forecaster's Take for a location. Returns 401 without a valid Firebase
+ * token, 400 for out-of-range coordinates, and 503 when there's no take to
+ * show (the app hides the card then).
+ */
 @RestController
 @RequestMapping("/api/ai")
 public class GeminiController {
 
-    private final GeminiService geminiService;
+    private final ForecastersTakeService forecastersTakeService;
 
-    public GeminiController(GeminiService geminiService) {
-        this.geminiService = geminiService;
+    public GeminiController(ForecastersTakeService forecastersTakeService) {
+        this.forecastersTakeService = forecastersTakeService;
     }
 
     @GetMapping("/summary")
@@ -42,7 +47,7 @@ public class GeminiController {
                     HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
         }
 
-        return geminiService.getSummaryForLocation(lat, lon);
+        return forecastersTakeService.getForLocation(lat, lon);
     }
 
     private String verifyToken(String authorizationHeader) {

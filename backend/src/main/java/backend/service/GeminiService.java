@@ -41,19 +41,16 @@ public class GeminiService {
     private final RestClient nwsClient;
     private final RestClient geminiClient;
     private final ObjectMapper objectMapper;
-    private final ForecastService forecastService;
     private final String geminiApiKey;
     private final String geminiModel;
 
     public GeminiService(
             ObjectMapper objectMapper,
-            ForecastService forecastService,
             @Value("${gemini.api-key}") String geminiApiKey,
             // Default model is set in application.properties (GEMINI_MODEL overrides it).
             @Value("${gemini.model}") String geminiModel) {
 
         this.objectMapper = objectMapper;
-        this.forecastService = forecastService;
         this.geminiApiKey = geminiApiKey;
         this.geminiModel = geminiModel;
 
@@ -81,33 +78,20 @@ public class GeminiService {
     }
 
     /**
-     * Finds the NWS forecast office that covers these coordinates and returns
-     * that office's Forecaster's Take. Every city under the same office gets
-     * the same one.
+     * One NWS Area Forecast Discussion, already trimmed for Gemini.
+     *
+     * @param office     NWS office code, e.g. "OUN"
+     * @param officeName display name, e.g. "Norman, OK"
+     * @param productId  NWS product ID; a new ID means a new discussion
+     * @param issuedAt   ISO 8601 issue time
+     * @param issuedLine the header's issue time, e.g. "510 AM CST Mon Nov 9 2026"
+     * @param text       the trimmed discussion
      */
-    public GeminiSummary getSummaryForLocation(double lat, double lon) {
-        // Uses ForecastService's cached points lookup, so this is usually
-        // already loaded from when the forecast for this location was fetched.
-        JsonNode properties = requireNode(forecastService.getPoints(lat, lon), "properties");
+    public record Discussion(String office, String officeName, String productId,
+            String issuedAt, String issuedLine, String text) {}
 
-        String office = textValue(properties, "cwa");
-        if (office == null) {
-            String forecastOfficeUrl = textValue(properties, "forecastOffice");
-            if (forecastOfficeUrl == null) {
-                throw new IllegalStateException(
-                        "NWS did not return the forecast office for these coordinates.");
-            }
-            office = forecastOfficeUrl.substring(forecastOfficeUrl.lastIndexOf('/') + 1);
-        }
-
-        return getOfficeSummary(office);
-    }
-
-    /**
-     * Summarizes the latest Area Forecast Discussion for one NWS forecast
-     * office (e.g. "OUN"). The result depends only on the office.
-     */
-    public GeminiSummary getOfficeSummary(String office) {
+    /** The latest Area Forecast Discussion for one NWS office (e.g. "OUN"). */
+    public Discussion latestDiscussion(String office) {
         JsonNode product = nwsClient.get()
                 .uri("/products/types/AFD/locations/{office}/latest", office)
                 .retrieve()
@@ -120,15 +104,26 @@ public class GeminiService {
                     "No Area Forecast Discussion is currently available for office " + office);
         }
 
-        String officeName = officeName(productText, office);
-        String issued = issuedLine(productText);
-        String discussion = cleanDiscussion(productText);
+        return new Discussion(
+                office,
+                officeName(productText, office),
+                productId,
+                textValue(product, "issuanceTime"),
+                issuedLine(productText),
+                cleanDiscussion(productText));
+    }
 
+    /**
+     * Has Gemini write the Forecaster's Take for one discussion. This is the
+     * only method that spends a Gemini request; callers should cache the
+     * result by the discussion's product ID.
+     */
+    public GeminiSummary summarize(Discussion discussion) {
         JsonNode geminiResponse = geminiClient.post()
                 .uri("/{model}:generateContent", geminiModel)
                 .header("x-goog-api-key", geminiApiKey)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(buildRequest(officeName, issued, discussion))
+                .body(buildRequest(discussion.officeName(), discussion.issuedLine(), discussion.text()))
                 .retrieve()
                 .body(JsonNode.class);
 
@@ -142,20 +137,25 @@ public class GeminiService {
         }
 
         GeminiSummary summary = toSummary(takeJson);
-        summary.setOffice(officeName);
-        summary.setOfficeId(office);
-        summary.setIssuedAt(textValue(product, "issuanceTime"));
-        summary.setSourceProductId(productId);
+        summary.setOffice(discussion.officeName());
+        summary.setOfficeId(discussion.office());
+        summary.setIssuedAt(discussion.issuedAt());
+        summary.setSourceProductId(discussion.productId());
 
         // Gemini is told to use only numbers from the discussion. If it made
         // one up, don't show the summary at all.
-        List<String> unsupported = unsupportedNumbers(summary, discussion);
+        List<String> unsupported = unsupportedNumbers(summary, discussion.text());
         if (!unsupported.isEmpty()) {
             throw new IllegalStateException(
                     "Gemini's summary has numbers that are not in the discussion: " + unsupported);
         }
 
         return summary;
+    }
+
+    /** Fetches and summarizes the latest discussion, with no caching (for trying prompts). */
+    public GeminiSummary getOfficeSummary(String office) {
+        return summarize(latestDiscussion(office));
     }
 
     // ---- The discussion text -------------------------------------------

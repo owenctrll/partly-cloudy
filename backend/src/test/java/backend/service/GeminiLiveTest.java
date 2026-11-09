@@ -22,7 +22,7 @@ class GeminiLiveTest {
         String model = System.getenv().getOrDefault("GEMINI_MODEL", "gemini-3.5-flash-lite");
         ObjectMapper mapper = new ObjectMapper();
         GeminiService service = new GeminiService(
-                mapper, null, System.getenv("GEMINI_API_KEY"), model);
+                mapper, System.getenv("GEMINI_API_KEY"), model);
 
         for (String office : System.getenv("GEMINI_LIVE_OFFICES").split(",")) {
             System.out.println("==== " + office.strip());
