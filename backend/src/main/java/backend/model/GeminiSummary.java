@@ -2,13 +2,18 @@ package backend.model;
 
 public class GeminiSummary {
 
+    // city/state are the location the user asked about, for display only.
+    // The summary itself covers the whole NWS forecast office area (office),
+    // so every city under the same office gets the same summary.
     private String city;
     private String state;
+    private String office;
     private String overview;
     private String today;
     private String upcoming;
     private String severeWeather;
     private String confidence;
+    // Issuance time of the NWS discussion this summary was made from.
     private String lastUpdated;
     private String sourceProductId;
 
@@ -26,6 +31,14 @@ public class GeminiSummary {
 
     public void setState(String state) {
         this.state = state;
+    }
+
+    public String getOffice() {
+        return office;
+    }
+
+    public void setOffice(String office) {
+        this.office = office;
     }
 
     public String getOverview() {

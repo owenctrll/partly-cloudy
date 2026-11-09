@@ -45,7 +45,12 @@ public class GeminiService {
                 .build();
     }
 
-    public GeminiSummary getCitySummary(double lat, double lon) {
+    /**
+     * Finds the NWS forecast office that covers these coordinates and returns
+     * that office's summary. Every city under the same office gets the same
+     * summary; city/state are only added as labels for the location asked about.
+     */
+    public GeminiSummary getSummaryForLocation(double lat, double lon) {
         // Find the NWS forecast office and the city/state for these coordinates.
         JsonNode pointsResponse = nwsClient.get()
                 .uri("/points/{lat},{lon}", lat, lon)
@@ -68,6 +73,18 @@ public class GeminiService {
         String office = forecastOfficeUrl.substring(
                 forecastOfficeUrl.lastIndexOf('/') + 1);
 
+        GeminiSummary summary = getOfficeSummary(office);
+        summary.setCity(city);
+        summary.setState(state);
+        return summary;
+    }
+
+    /**
+     * Summarizes the latest Area Forecast Discussion for one NWS forecast
+     * office (e.g. "OUN"). The result depends only on the office, not on any
+     * city in it.
+     */
+    public GeminiSummary getOfficeSummary(String office) {
         // Get the latest Area Forecast Discussion product for that NWS office.
         JsonNode productsResponse = nwsClient.get()
                 .uri("/products/types/AFD/locations/{office}", office)
@@ -98,7 +115,7 @@ public class GeminiService {
             throw new IllegalStateException("The NWS forecast discussion was empty.");
         }
 
-        String prompt = buildPrompt(city, state, lat, lon, discussion);
+        String prompt = buildPrompt(office, discussion);
 
         Map<String, Object> geminiRequest = Map.of(
                 "contents", new Object[] {
@@ -125,8 +142,7 @@ public class GeminiService {
             JsonNode summaryJson = objectMapper.readTree(generatedText);
 
             GeminiSummary summary = new GeminiSummary();
-            summary.setCity(city);
-            summary.setState(state);
+            summary.setOffice(office);
             summary.setOverview(textValue(summaryJson, "overview"));
             summary.setToday(textValue(summaryJson, "today"));
             summary.setUpcoming(textValue(summaryJson, "upcoming"));
@@ -143,38 +159,36 @@ public class GeminiService {
         }
     }
 
-    private String buildPrompt(
-            String city, String state, double lat, double lon, String discussion) {
+    private String buildPrompt(String office, String discussion) {
 
         return """
                 You are the forecast-discussion summarizer for Partly Cloudy.
 
                 Summarize the National Weather Service Area Forecast Discussion
-                specifically for the selected city: %s, %s.
-                Coordinates: latitude %s, longitude %s.
+                issued by NWS forecast office %s. The same summary will be shown
+                to users in every city this office covers, so summarize the
+                office's whole forecast area rather than any single city.
 
-                The discussion covers a wider forecast-office region. Include
-                only information that the discussion supports as relevant to
-                this city or its immediate area. Do not present a regional threat
-                as certain to affect this city unless the discussion supports that.
+                When the discussion says conditions differ across the area
+                (for example north vs. south, or higher vs. lower elevations),
+                keep those regional differences and name the parts of the area
+                the discussion names.
 
                 Requirements:
                 - Use plain language understandable to the general public.
                 - Preserve forecast timing, uncertainty, and meteorologist confidence.
                 - Do not invent temperatures, probabilities, timing, or impacts.
-                - Do not infer that severe weather will occur in the city merely
-                  because it is discussed as a possibility somewhere in the region.
-                - If the discussion does not provide enough city-specific detail,
-                  say that clearly in the relevant field.
+                - Do not present a threat as affecting the whole area when the
+                  discussion limits it to part of the area.
                 - Do not contradict official NWS watches, warnings, or instructions.
                 - This is a summary of the discussion, not an official NWS forecast.
 
                 Return valid JSON only, with exactly these string fields:
                 {
-                  "overview": "Brief overall outlook for this city",
+                  "overview": "Brief overall outlook for the forecast area",
                   "today": "What the discussion says about today",
-                  "upcoming": "Relevant expected changes over the next several days",
-                  "severeWeather": "Severe-weather potential specifically relevant to this city",
+                  "upcoming": "Expected changes over the next several days",
+                  "severeWeather": "Severe-weather potential, and which parts of the area it applies to",
                   "confidence": "The confidence or uncertainty stated by the forecasters"
                 }
 
@@ -183,7 +197,7 @@ public class GeminiService {
 
                 NWS AREA FORECAST DISCUSSION:
                 %s
-                """.formatted(city, state, lat, lon, discussion);
+                """.formatted(office, discussion);
     }
 
     private String extractGeminiText(JsonNode response) {

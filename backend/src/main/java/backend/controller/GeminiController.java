@@ -26,6 +26,6 @@ public class GeminiController {
             throw new IllegalArgumentException("Invalid latitude or longitude.");
         }
 
-        return geminiService.getCitySummary(lat, lon);
+        return geminiService.getSummaryForLocation(lat, lon);
     }
 }
