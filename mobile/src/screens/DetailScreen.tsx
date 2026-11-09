@@ -18,11 +18,12 @@ import { SkyBackdrop } from '../components/SkyBackdrop';
 import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/weather';
+import { fetchForecastersTake } from '../services/forecastersTake';
 import { confirmDeleteLocation } from '../utils/confirmDeleteLocation';
 import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { useLocations } from '../locations/LocationsContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
-import type { AlertHistoryEntry, LocationWeather, WeatherAlert } from '../types';
+import type { AlertHistoryEntry, ForecastersTake, LocationWeather, WeatherAlert } from '../types';
 
 // Reached from the dashboard via React Navigation. The active alert and
 // weather (current conditions, hourly and 7-day forecasts) are the live ones
@@ -90,6 +91,19 @@ export function DetailScreen({ navigation, route }: Props) {
     }, [location]);
     const [alert, ...otherAlerts] = alerts;
 
+    // Shown only once it loads; if it can't load, the card is left out.
+    const [take, setTake] = useState<ForecastersTake | undefined>();
+    useEffect(() => {
+        let cancelled = false;
+        setTake(undefined);
+        fetchForecastersTake(location)
+            .then(result => {
+                if (!cancelled) setTake(result);
+            })
+            .catch(console.warn);
+        return () => { cancelled = true; };
+    }, [location]);
+
     // A failed refresh keeps what's showing: the weather stays, and the alerts
     // say they couldn't be checked.
     useAutoRefresh(() => {
@@ -108,6 +122,8 @@ export function DetailScreen({ navigation, route }: Props) {
                 console.warn(error);
                 setAlertsFailed(true);
             });
+        // Picks up a new discussion; a failed refresh keeps the take showing.
+        fetchForecastersTake(location).then(setTake).catch(console.warn);
     });
 
     const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
@@ -219,7 +235,7 @@ export function DetailScreen({ navigation, route }: Props) {
             )}
 
             {/* High on the screen but folded, so it doesn't push the rest down. */}
-            <ForecastersTakeCard />
+            {take && <ForecastersTakeCard take={take} />}
 
             {snapshot && weather && weather.stats.length > 0 && (
                 <WeatherDetailsCard snapshot={snapshot} stats={weather.stats} />

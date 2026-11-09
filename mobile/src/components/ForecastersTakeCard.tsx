@@ -9,10 +9,7 @@ import type { ForecastConfidence, ForecastersTake } from '../types';
 // screen but folded to its headline, so it's seen without pushing the rest
 // down, and opens in place. It's neutral on purpose: warm colors are kept
 // for alerts, so the amber is only its small title, meter and link.
-//
-// The data isn't wired up yet, so without a `take` the card says what's
-// coming. Once it is, the screen should hide the card when the summary
-// can't be loaded.
+// The screen leaves the card out while the take loads or when there isn't one.
 
 const CONFIDENCE_LEVEL: Record<ForecastConfidence, number> = { low: 1, medium: 2, high: 3 };
 const CONFIDENCE_LABEL: Record<ForecastConfidence, string> = {
@@ -25,26 +22,12 @@ const formatIssued = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 interface Props {
-  take?: ForecastersTake;
+  take: ForecastersTake;
 }
 
 export function ForecastersTakeCard({ take }: Props) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
-
-  if (!take) {
-    return (
-      <View style={[styles.card, styles.padded]}>
-        <View style={styles.titleRow}>
-          <Text style={styles.title}>Forecaster’s Take</Text>
-          <Text style={styles.muted}>Coming soon</Text>
-        </View>
-        <Text style={styles.muted}>
-          What the National Weather Service forecasters are thinking about the next few days, in plain language.
-        </Text>
-      </View>
-    );
-  }
 
   const level = CONFIDENCE_LEVEL[take.confidence];
   return (
