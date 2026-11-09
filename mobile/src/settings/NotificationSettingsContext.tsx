@@ -96,7 +96,7 @@ export function readStoredSettings(
 
     // Store each location's notification preference using its ID.
     locations: { ...stored.locations },
-    
+
     // Load saved favorites, or use an empty list for older accounts.
     favorites: Array.isArray(stored.favorites)
       ? stored.favorites.filter(
@@ -209,6 +209,10 @@ export function NotificationSettingsProvider({
   // Keep the latest saved locations available while preferences load.
   const savedLocationsRef = useRef<SavedLocation[]>([]);
 
+  // Tracks whether the initial saved-location list has loaded.
+  // Notification settings must not be reconciled against an incomplete list.
+  const hasLoadedLocationsRef = useRef(false);
+
   // Keep location synchronization requests in order so a newer
   // location list cannot be overwritten by an older request.
   const locationSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -250,6 +254,7 @@ export function NotificationSettingsProvider({
       savingRef.current = false;
       hasLoadedSettingsRef.current = false;
       savedLocationsRef.current = [];
+      hasLoadedLocationsRef.current = false;
       locationSyncQueueRef.current = Promise.resolve();
       settingsWriteQueueRef.current = Promise.resolve();
       settingsLoadPromiseRef.current = null;
@@ -281,7 +286,7 @@ export function NotificationSettingsProvider({
 
     setLoading(true);
     setSaveError(null);
-    
+
     try {
       // Request the saved preferences from the backend.
       // The auth service automatically includes the Firebase ID token.
@@ -300,28 +305,32 @@ export function NotificationSettingsProvider({
         return;
       }
 
-      // Start with the preferences stored in the backend.
-      const updatedLocations: Record<string, boolean> = {};
+      // Only reconcile location preferences after the initial
+      // saved-location list has finished loading.
+      const locationsAreLoaded = hasLoadedLocationsRef.current;
 
-      // Match those preferences against every saved location.
-      // Existing preferences are preserved; missing ones receive defaults.
-      savedLocationsRef.current.forEach(location => {
-        updatedLocations[location.id] =
-          normalized.locations[location.id] ??
-          location.notificationsEnabled ??
-          true;
-      });
+      const updatedLocations: Record<string, boolean> = locationsAreLoaded ? {} : { ...normalized.locations };
 
-      // Check whether the backend was missing any saved locations
-      // or contained locations that have since been deleted.
+      // Match backend preferences against the complete saved-location list.
+      if (locationsAreLoaded) {
+        savedLocationsRef.current.forEach(location => {
+          updatedLocations[location.id] =
+            normalized.locations[location.id] ??
+            location.notificationsEnabled ??
+            true;
+        });
+      }
+
+      // Check whether reconciliation changed the location preferences.
       const currentIds = Object.keys(normalized.locations);
       const updatedIds = Object.keys(updatedLocations);
 
       const locationsChanged =
-        currentIds.length !== updatedIds.length ||
-        updatedIds.some(
-          id => normalized.locations[id] !== updatedLocations[id],
-        );
+        locationsAreLoaded &&
+        (currentIds.length !== updatedIds.length ||
+          updatedIds.some(
+            id => normalized.locations[id] !== updatedLocations[id],
+          ));
 
       const mergedSettings: NotificationSettings = {
         ...normalized,
@@ -333,8 +342,7 @@ export function NotificationSettingsProvider({
       settingsRef.current = mergedSettings;
       setSettings(mergedSettings);
 
-      // If reconciliation changed the location map, save it the next
-      // time the user leaves Settings.
+      // Only mark settings as changed if reconciliation actually happened.
       setDirty(locationsChanged);
 
       // The backend preferences have now been successfully retrieved.
@@ -611,8 +619,9 @@ export function NotificationSettingsProvider({
   // Keep notification preferences synchronized with saved locations
   // and persist location additions or removals immediately.
   const syncLocations = React.useCallback((savedLocations: SavedLocation[]): Promise<void> => {
-    // Keep the latest location list available to pending requests.
-    savedLocationsRef.current = savedLocations;
+  // Keep the complete location list available to pending requests.
+  savedLocationsRef.current = savedLocations;
+  hasLoadedLocationsRef.current = true;
 
     // Queue requests so rapid additions or deletions are processed in order.
     const syncRequest = locationSyncQueueRef.current.then(async () => {
@@ -640,15 +649,28 @@ export function NotificationSettingsProvider({
           true;
       });
 
-     // Check whether any locations were added or removed.
-      const currentIds = Object.keys(previous.locations);
-      const updatedIds = Object.keys(updatedLocations);
+    // Remove favorites that no longer belong to a saved location.
+    const updatedFavorites = previous.favorites.filter(id =>
+      Object.prototype.hasOwnProperty.call(updatedLocations, id),
+    );
 
-      const unchanged =
-        currentIds.length === updatedIds.length &&
-        updatedIds.every(
-          id => previous.locations[id] === updatedLocations[id],
-        );
+    // Check whether the location preferences changed.
+    const currentIds = Object.keys(previous.locations);
+    const updatedIds = Object.keys(updatedLocations);
+
+    const locationsUnchanged =
+      currentIds.length === updatedIds.length &&
+      updatedIds.every(
+        id => previous.locations[id] === updatedLocations[id],
+      );
+
+    const favoritesUnchanged =
+      previous.favorites.length === updatedFavorites.length &&
+      previous.favorites.every(
+        (id, index) => id === updatedFavorites[index],
+      );
+
+    const unchanged = locationsUnchanged && favoritesUnchanged;
 
       // There is nothing to save if the location preferences already match.
       if (unchanged) {
@@ -658,6 +680,7 @@ export function NotificationSettingsProvider({
       const updatedSettings: NotificationSettings = {
         ...previous,
         locations: updatedLocations,
+        favorites: updatedFavorites,
       };
 
       // Update the local settings immediately so the UI stays current.
@@ -745,7 +768,7 @@ export function NotificationSettingsProvider({
       // Otherwise, use the location's default notification setting.
       isLocationEnabled: location =>
         settings.locations[location.id] ?? location.notificationsEnabled,
-      
+
       // Check whether a location is currently favorited.
       isFavorite: locationId => settings.favorites.includes(locationId),
 
