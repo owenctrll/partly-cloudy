@@ -97,7 +97,7 @@ public class AlertProcessingService {
         public boolean sendAlertsToAllUsers() throws Exception {
                 if (!running.compareAndSet(false, true)) {
                         return false;
-       }
+                 }
                 try {
                         List<String> userIds = firestoreService.getAllUserIds();
                         processAlerts(userIds, true, null);
@@ -244,7 +244,7 @@ public class AlertProcessingService {
 
             try {
                 // retrieve the active nws alerts for this location (from cache if already checked)
-                List<WeatherAlert> alerts = simulatedAlert != null ? List.of(simulatedAlert) : nwsService.fetchActiveAlerts(group.latitude, group.longitude);
+                List<WeatherAlert> alerts = simulatedAlert != null ? List.of(simulatedAlert) : nwsService.getActiveAlerts(group.latitude, group.longitude);
 
                 String cityName =
                         group.savedLocations.get(0).cityName();

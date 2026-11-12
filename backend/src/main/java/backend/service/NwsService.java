@@ -1,50 +1,68 @@
 package backend.service;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import backend.model.WeatherAlert;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-
+/**
+ * Active and recently ended weather alerts from the National Weather
+ * Service, cached in WeatherCache. Failures reaching NWS or reading its
+ * response become a 502, which isn't cached.
+ */
 @Service
 public class NwsService {
-    // RestTemplate for making HTTP requests
-    private final RestTemplate restTemplate = new RestTemplate();
 
-    // ObjectMapper for parsing JSON responses
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private static final Logger log = LoggerFactory.getLogger(NwsService.class);
 
-    // WeatherCache for caching NWS responses
-    private final WeatherCache weatherCache;
+    private static final String NWS_BASE = "https://api.weather.gov";
 
-
-public NwsService(WeatherCache weatherCache) {
-    this.weatherCache = weatherCache;
-    // apply custom user-agent so NWS can identify the application
-    restTemplate.getInterceptors().add((request, body, execution) -> {
-        request.getHeaders().set(
-            "User-Agent",
-            "PartlyCloudy/1.0 (contact: owen.cantrell@okstate.edu)"
-        );
-        request.getHeaders().set("Accept", "application/geo+json");
-
-        return execution.execute(request, body);
-    });
-}
-
-
-    // keep alerts short
+    // Alerts change quickly, so keep them short.
     private static final long ALERT_TTL_MILLIS = 2 * 60 * 1000; // 2 minutes
     private static final long HISTORY_TTL_MILLIS = 10 * 60 * 1000; // 10 minutes
+
+    // Without timeouts a hung NWS request would hold the server thread (and
+    // the user's request) open indefinitely.
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
+
+    // Same events ending this close together are treated as one alert in
+    // the history (see fetchAlertHistory).
+    private static final long MERGE_WINDOW_HOURS = 12;
+
+    private final RestTemplate restTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final WeatherCache weatherCache;
+
+    public NwsService(WeatherCache weatherCache) {
+        this.weatherCache = weatherCache;
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT);
+        factory.setReadTimeout(READ_TIMEOUT);
+        this.restTemplate = new RestTemplate(factory);
+    }
 
     public List<WeatherAlert> getActiveAlerts(double latitude, double longitude) {
         String key = WeatherCache.key("alerts", latitude, longitude);
@@ -56,46 +74,18 @@ public NwsService(WeatherCache weatherCache) {
         return weatherCache.get(key, HISTORY_TTL_MILLIS, () -> fetchAlertHistory(latitude, longitude));
     }
 
-    public List<WeatherAlert> fetchActiveAlerts(double latitude, double longitude) {
+    // Package-private, not private, so NwsServiceCacheTest can stub it.
+    List<WeatherAlert> fetchActiveAlerts(double latitude, double longitude) {
+        JsonNode features = getFeatures(
+                NWS_BASE + "/alerts/active?point=" + latitude + "," + longitude);
 
-        // Construct the URL for the NWS API request
-        String url = "https://api.weather.gov/alerts/active?point="+ latitude + "," + longitude;
-
-        //list to hold the weather alerts retrieved from the NWS API
         List<WeatherAlert> alerts = new ArrayList<>();
-
-        try {
-            //send a GET request to the NWS API and retrieve the response as a String
-            String response = restTemplate.getForObject(url, String.class);
-
-            // Check if the response is null or empty
-            if (response == null || response.isEmpty()) {
-                throw new RuntimeException("NWS returned an empty response");
+        for (JsonNode feature : features) {
+            JsonNode properties = feature.get("properties");
+            if (properties != null) {
+                alerts.add(toWeatherAlert(feature, properties));
             }
-
-            //converts json response into a tree that can be searched
-            JsonNode root = objectMapper.readTree(response);
-
-            //NWS repsonse stores individual alerts
-            JsonNode features = root.get("features");
-
-            //makes sure features field exists and is an array
-            if (features != null && features.isArray()) {
-                for(JsonNode feature : features) {
-
-                    JsonNode properties = feature.get("properties");
-
-                    if (properties == null) {
-                        continue;
-                    }
-
-                    alerts.add(toWeatherAlert(feature, properties));
-                }
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to retrieve weather alerts from NWS", e);
         }
-
         return alerts;
     }
 
@@ -103,37 +93,26 @@ public NwsService(WeatherCache weatherCache) {
     // keeps about the last 7 days. Each update or cancellation of an alert
     // is its own NWS message that lists the earlier ones in "references",
     // so only the last message in each chain is kept.
-    public List<WeatherAlert> fetchAlertHistory(double latitude, double longitude) {
-        String url = "https://api.weather.gov/alerts?status=actual&point=" + latitude + "," + longitude;
+    //
+    // Package-private, not private, so NwsServiceCacheTest can stub it.
+    List<WeatherAlert> fetchAlertHistory(double latitude, double longitude) {
+        JsonNode features = getFeatures(
+                NWS_BASE + "/alerts?status=actual&point=" + latitude + "," + longitude);
+
+        // IDs of messages that a later message updated or cancelled.
+        Set<String> replaced = new HashSet<>();
+        for (JsonNode feature : features) {
+            for (JsonNode reference : feature.path("properties").path("references")) {
+                replaced.add(reference.path("identifier").asText());
+            }
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
         List<WeatherAlert> history = new ArrayList<>();
 
         try {
-            String response = restTemplate.getForObject(url, String.class);
-
-            if (response == null || response.isEmpty()) {
-                throw new RuntimeException("NWS returned an empty response");
-            }
-
-            JsonNode features = objectMapper.readTree(response).get("features");
-
-            if (features == null || !features.isArray()) {
-                return history;
-            }
-
-            // IDs of messages that a later message updated or cancelled.
-            Set<String> replaced = new HashSet<>();
-            for (JsonNode feature : features) {
-                JsonNode references = feature.path("properties").path("references");
-                for (JsonNode reference : references) {
-                    replaced.add(reference.path("identifier").asText());
-                }
-            }
-
-            OffsetDateTime now = OffsetDateTime.now();
-
             for (JsonNode feature : features) {
                 JsonNode properties = feature.get("properties");
-
                 if (properties == null || replaced.contains(getText(properties, "id"))) {
                     continue;
                 }
@@ -148,8 +127,8 @@ public NwsService(WeatherCache weatherCache) {
 
                 history.add(alert);
             }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to retrieve alert history from NWS", e);
+        } catch (DateTimeParseException e) {
+            throw nwsFailure("NWS alert history had an unreadable date", e);
         }
 
         history.sort(Comparator.comparing(NwsService::endOf).reversed());
@@ -160,10 +139,11 @@ public NwsService(WeatherCache weatherCache) {
         // ended last (the list is newest first, so the first one seen).
         List<WeatherAlert> merged = new ArrayList<>();
         for (WeatherAlert alert : history) {
+            OffsetDateTime mergeCutoff = endOf(alert).plusHours(MERGE_WINDOW_HOURS);
             boolean duplicate = merged.stream().anyMatch(kept ->
                     kept.getEvent() != null
                     && kept.getEvent().equals(alert.getEvent())
-                    && !endOf(kept).isAfter(endOf(alert).plusHours(12)));
+                    && !endOf(kept).isAfter(mergeCutoff));
             if (!duplicate) {
                 merged.add(alert);
             }
@@ -171,8 +151,39 @@ public NwsService(WeatherCache weatherCache) {
         return merged;
     }
 
+    // The "features" array (one entry per alert message) from an NWS alerts
+    // URL. Empty when NWS sends no features field.
+    private JsonNode getFeatures(String url) {
+        HttpHeaders headers = new HttpHeaders();
+        // NWS asks every client to identify itself and may block requests
+        // without a User-Agent.
+        headers.set("User-Agent", "PartlyCloudy/1.0 (weather information app)");
+        headers.setAccept(List.of(MediaType.parseMediaType("application/geo+json")));
+
+        String body;
+        try {
+            body = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class)
+                    .getBody();
+        } catch (RestClientException e) {
+            throw nwsFailure("NWS alerts request failed", e);
+        }
+
+        if (body == null || body.isBlank()) {
+            throw nwsFailure("NWS returned an empty response", null);
+        }
+
+        JsonNode features;
+        try {
+            features = objectMapper.readTree(body).path("features");
+        } catch (Exception e) {
+            throw nwsFailure("NWS returned invalid JSON", e);
+        }
+
+        return features.isArray() ? features : objectMapper.createArrayNode();
+    }
+
     // Copies the NWS fields the app uses into a WeatherAlert.
-    private WeatherAlert toWeatherAlert(JsonNode feature, JsonNode properties) {
+    private static WeatherAlert toWeatherAlert(JsonNode feature, JsonNode properties) {
         WeatherAlert alert = new WeatherAlert();
 
         alert.setId(getText(feature, "id"));
@@ -206,15 +217,17 @@ public NwsService(WeatherCache weatherCache) {
         return end == null ? null : OffsetDateTime.parse(end);
     }
 
-    // Safely gets a text value from a JSON field.
-    // Returns null if the field does not exist or has a null value.
-    private String getText(JsonNode node, String field) {
+    // A text field's value, or null if the field is missing or null.
+    private static String getText(JsonNode node, String field) {
         JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
+    }
 
-        if (value == null || value.isNull()) {
-            return null;
-        }
-
-        return value.asText();
+    // Logged here because Spring doesn't log the cause of a
+    // ResponseStatusException, and the app only sees "502".
+    private static ResponseStatusException nwsFailure(String message, Throwable cause) {
+        log.warn("Weather alerts failed: {}", message, cause);
+        return new ResponseStatusException(
+                HttpStatus.BAD_GATEWAY, "Weather alerts are unavailable right now.", cause);
     }
 }

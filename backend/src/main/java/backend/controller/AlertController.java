@@ -11,27 +11,26 @@ import org.springframework.web.server.ResponseStatusException;
 import backend.model.WeatherAlert;
 import backend.service.NwsService;
 
+/**
+ * NWS weather alerts for a location. Both endpoints return 400 for
+ * out-of-range coordinates and 502 when NWS is unavailable.
+ */
 @RestController
 public class AlertController {
 
     private final NwsService nwsService;
 
-    
-    
     public AlertController(NwsService nwsService) {
         this.nwsService = nwsService;
     }
 
+    // Alerts in effect now.
     @GetMapping("/api/weather/alerts")
     public List<WeatherAlert> getAlerts(
             @RequestParam double lat,
             @RequestParam double lon) {
 
-                //Error handling, invalid longitude and latitude values
-                if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
-                }
-        //Calls the service to get active alerts based on the location
+        validateCoordinates(lat, lon);
         return nwsService.getActiveAlerts(lat, lon);
     }
 
@@ -41,20 +40,15 @@ public class AlertController {
             @RequestParam double lat,
             @RequestParam double lon) {
 
-        if (lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
-        }
+        validateCoordinates(lat, lon);
         return nwsService.getAlertHistory(lat, lon);
     }
 
-    /*this is a test endpoint to verify that the service is working correctly. 
-    It uses hardcoded coordinates for testing purposes.
-
-    @GetMapping("/api/weather/test-alerts")
-    public String testAlerts() {
-        double latitude = 36.1156;
-        double longitude = -97.0584;
-
-        return nwsService.getActiveAlerts(latitude, longitude);
-    }*/
+    // Written this way round so NaN, which fails every comparison, is
+    // rejected too.
+    private static void validateCoordinates(double lat, double lon) {
+        if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid latitude or longitude");
+        }
+    }
 }
