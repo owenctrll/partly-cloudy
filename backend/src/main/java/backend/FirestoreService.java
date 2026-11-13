@@ -367,7 +367,8 @@ public Map<String, Object> getNotificationSettings(String uid) throws Exception 
         settings.put("locations", new HashMap<String, Boolean>());
 
         settings.put("favorites", new ArrayList<String>());
-        settings.put("favoritesOnly", false);  
+        settings.put("favoritesOnly", false);
+
     } else {
     settings = new HashMap<>(settings);
 

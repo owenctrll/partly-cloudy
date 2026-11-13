@@ -40,7 +40,7 @@ function AuthTestScreen() {
     // Try to create a Firebase account using the email and password
     // entered by the user.
     try {
-      const user = await signUp(email, password);
+      const user = await signUp(email, password, 'Test User');
 
       // If Firebase successfully creates the account,
       // display the user's Firebase UID on the screen.

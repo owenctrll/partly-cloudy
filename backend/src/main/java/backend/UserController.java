@@ -322,7 +322,7 @@ public class UserController {
                         "Unsupported notification alert level"
                 );
             }
-            
+
             firestoreService.updateNotificationSettings(uid, requestBody);
 
             return Map.of(

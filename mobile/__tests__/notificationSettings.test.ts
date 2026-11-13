@@ -53,7 +53,6 @@ describe('readStoredSettings', () => {
 
     expect(settings.favoritesOnly).toBe(true);
   });
-
 });
 
 describe('notifiesFor', () => {
