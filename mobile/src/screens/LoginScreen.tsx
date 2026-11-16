@@ -16,7 +16,7 @@ import { SkyBackdrop } from '../components/SkyBackdrop';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { AlertLevelIcon } from '../components/AlertBadge';
 import { tintForHour } from '../utils/skyTint';
-import { createBackendUser, signIn, signUp } from '../services/auth';
+import { signIn, signUp } from '../services/auth';
 
 // SPRINT 2: replaces the temporary Firebase login screen. Auth calls are
 // unchanged from that version (services/auth.ts) — sign up still creates the
@@ -90,8 +90,7 @@ export function LoginScreen() {
     setSubmitting(true);
     try {
       if (isSignUp) {
-        await signUp(trimmedEmail, password);
-        await createBackendUser(displayName.trim());
+        await signUp(trimmedEmail, password, displayName.trim());
       } else {
         await signIn(trimmedEmail, password);
       }

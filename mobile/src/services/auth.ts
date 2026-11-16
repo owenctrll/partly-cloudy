@@ -16,6 +16,7 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
   deleteUser as firebaseDeleteUser,
+  updateProfile,
 
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
@@ -33,7 +34,7 @@ const auth = getAuth();
 
 // Creates a new Firebase Authentication account using an email and password.
 // The email and password come from the screen that calls this function.
-export const signUp = async (email: string, password: string) => {
+export const signUp = async (email: string, password: string, displayName: string) => {
 
   // createUserWithEmailAndPassword() sends the email and password to Firebase.
   // Firebase checks the information and creates a new authentication account.
@@ -45,6 +46,13 @@ export const signUp = async (email: string, password: string) => {
     email,
     password,
   );
+
+  await updateProfile(userCredential.user, {
+    displayName: displayName.trim(),
+  });
+
+  // After creating the account, reload the user to ensure the display name is updated.
+  await userCredential.user.reload();
 
   // Return the Firebase user object to whatever part of the app
   // called signUp().
@@ -183,6 +191,38 @@ export const fetchBackendUser = async () => {
   }
 
   return (await response.json()) as { displayName?: string; email?: string };
+};
+
+// Makes sure the signed-in Firebase user has a backend Firestore profile.
+export const ensureBackendUser = async () => {
+  const user = auth.currentUser;
+
+  if (!user) {
+    throw new Error('No user is currently signed in.');
+  }
+
+  try {
+    // First, check whether the backend profile already exists.
+    return await fetchBackendUser();
+  } catch (error) {
+    // Only create a profile when the backend confirms it is missing.
+    if (
+      !(error instanceof Error) ||
+      !error.message.includes('(404)')
+    ) {
+      throw error;
+    }
+
+    const displayName =
+      user.displayName?.trim() ||
+      user.email?.split('@')[0] ||
+      'User';
+
+    await createBackendUser(displayName);
+
+    // Confirm that the profile was created successfully.
+    return await fetchBackendUser();
+  }
 };
 
 // Changes the signed-in user's display name in the backend Firestore database.

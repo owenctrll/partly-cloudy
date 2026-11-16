@@ -6,7 +6,7 @@
  */
 
 import React, {useEffect, useState} from 'react';
-import {StatusBar, View} from 'react-native';
+import {StatusBar, View, Text } from 'react-native';
 import {
   SafeAreaProvider,
   SafeAreaView,
@@ -31,6 +31,9 @@ import {NotificationSettingsProvider} from './src/settings/NotificationSettingsC
 import {DashboardSettingsProvider} from './src/settings/DashboardSettingsContext';
 import {LocationsProvider} from './src/locations/LocationsContext';
 
+// Import the backend user creation function.
+import {ensureBackendUser} from './src/services/auth';
+
 // Set to true while testing Firebase/backend functionality.
 // Set to false to use the normal application navigation.
 const SHOW_DEVELOPER_TESTS = false;
@@ -50,22 +53,67 @@ function AppContent() {
   // the authentication state.
   const [loading, setLoading] = useState(true);
 
+  // Tracks whether the backend user creation failed.
+  const [profileError, setProfileError] = useState<string | null>(null);
+
   useEffect(() => {
     // Get the Firebase Authentication instance.
     const auth = getAuth();
 
     // Listen for Firebase authentication changes.
-    const unsubscribe = onAuthStateChanged(auth, currentUser => {
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
       // Store the current Firebase user.
       setUser(currentUser);
+      setProfileError(null);
 
-      // Firebase has finished checking the user.
-      setLoading(false);
+      if (!currentUser) {
+        // If the user is signed out, we don't need to check the backend.
+        setLoading(false);
+        return;
+      }
+
+      // Keep the loading state while we check if the backend user exists.
+      setLoading(true);
+
+      try {
+        // Ensure the backend user exists for the signed-in Firebase user.
+        await ensureBackendUser();
+      } catch (error) {
+        console.error('Backend profile initialization failed:', error);
+
+        setProfileError(
+        error instanceof Error
+          ? error.message
+          : 'Could not initialize your account.',
+        );
+      } finally {
+        // Backend check is complete.
+        setLoading(false);
+      }
     });
 
     // Stop listening when this component is removed.
     return unsubscribe;
   }, []);
+
+  const retryProfileInitialization = async () => {
+    setLoading(true);
+    setProfileError(null);
+
+    try {
+      await ensureBackendUser();
+    } catch (error) {
+      console.error('Backend profile initialization failed:', error);
+
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : 'Could not initialize your account.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Display this while Firebase checks the login state.
   if (loading) {
@@ -94,15 +142,43 @@ function AppContent() {
         {/* Show the login screen when nobody is signed in. */}
         {!user && <LoginScreen />}
 
+        {/* Show an error if the backend profile could not be initialized. */}
+        {user && profileError && (
+          <View
+            style={{
+              flex: 1,
+              justifyContent: 'center',
+              padding: 24,
+            }}>
+            <Text style={{fontSize: 18, fontWeight: 'bold', marginBottom: 12}}>
+              Couldn’t load your account
+            </Text>
+
+            <Text style={{marginBottom: 20}}>
+              {profileError}
+            </Text>
+
+            <Text
+              onPress={retryProfileInitialization}
+              style={{fontSize: 16, fontWeight: 'bold'}}>
+              Try again
+            </Text>
+          </View>
+        )}
+
         {/* Show the developer testing screen when testing is enabled. */}
-        {user && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
+        {user && !profileError && !loading && SHOW_DEVELOPER_TESTS && <DeveloperTestScreen />}
 
         {/* Show the normal application navigation when developer
             testing is disabled. */}
-        {user && !SHOW_DEVELOPER_TESTS && (
-          <LocationsProvider key={user.uid}>
-            <AppNavigator />
-          </LocationsProvider>
+        {user && !profileError && !loading && !SHOW_DEVELOPER_TESTS && (
+          <NotificationSettingsProvider key={user.uid}>
+            <DashboardSettingsProvider>
+              <LocationsProvider>
+                <AppNavigator />
+             </LocationsProvider>
+           </DashboardSettingsProvider>
+         </NotificationSettingsProvider>
         )}
       </SafeAreaView>
     </>
@@ -113,11 +189,7 @@ function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <NotificationSettingsProvider>
-          <DashboardSettingsProvider>
-            <AppContent />
-          </DashboardSettingsProvider>
-        </NotificationSettingsProvider>
+          <AppContent />
       </ThemeProvider>
     </SafeAreaProvider>
   );
