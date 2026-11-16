@@ -162,8 +162,8 @@ export interface LocationWeather {
 }
 
 // The Forecaster's Take: Gemini's plain-language summary of the NWS Area
-// Forecast Discussion for the location's forecast office. Planned to come
-// from GET /api/weather/discussion?lat=&lon= (not built yet).
+// Forecast Discussion for the location's forecast office, from
+// GET /api/ai/summary?lat=&lon= (see services/forecastersTake.ts).
 export type ForecastConfidence = 'high' | 'medium' | 'low';
 
 export interface ForecastersTake {
