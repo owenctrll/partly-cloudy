@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.server.ResponseStatusException;
 
 import backend.model.GeminiSummary;
@@ -44,6 +45,9 @@ public class ForecastersTakeService {
     // After Gemini fails for a discussion, wait this long before trying it again,
     // so a rate limit or outage isn't hit again by every request.
     static final long RETRY_AFTER_FAILURE_MILLIS = 15 * 60 * 1000;
+    // Gemini's 503 "high demand" is Google's servers being busy for everyone,
+    // not our limits, and it usually clears within minutes.
+    static final long RETRY_AFTER_BUSY_MILLIS = 2 * 60 * 1000;
     // An older take talks about days that have already gone by, so it's
     // worse than no card. Offices issue a new discussion about every 6 hours.
     static final long MAX_FALLBACK_AGE_MILLIS = 24 * 60 * 60 * 1000;
@@ -152,7 +156,9 @@ public class ForecastersTakeService {
                 return fresh;
             } catch (RuntimeException e) {
                 log.warn("Gemini could not summarize {} for {}", discussion.productId(), office, e);
-                failedUntil.put(discussion.productId(), clock.millis() + RETRY_AFTER_FAILURE_MILLIS);
+                long wait = e instanceof HttpServerErrorException.ServiceUnavailable
+                        ? RETRY_AFTER_BUSY_MILLIS : RETRY_AFTER_FAILURE_MILLIS;
+                failedUntil.put(discussion.productId(), clock.millis() + wait);
                 return previousOrUnavailable(office, e);
             }
         }

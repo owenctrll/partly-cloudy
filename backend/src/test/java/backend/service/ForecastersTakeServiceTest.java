@@ -24,7 +24,9 @@ import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.server.ResponseStatusException;
 
 import backend.model.GeminiSummary;
@@ -191,6 +193,22 @@ class ForecastersTakeServiceTest {
         verify(gemini, times(1)).summarize(any(), any());
 
         clock.advanceMillis(ForecastersTakeService.RETRY_AFTER_FAILURE_MILLIS);
+        assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
+        verify(gemini, times(2)).summarize(any(), any());
+    }
+
+    @Test
+    void geminiBusy_triesAgainSooner() {
+        when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
+        when(gemini.summarize(any(), any())).thenThrow(HttpServerErrorException.create(
+                HttpStatus.SERVICE_UNAVAILABLE, "high demand", HttpHeaders.EMPTY, null, null));
+
+        assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
+        clock.advanceMillis(ForecastersTakeService.RETRY_AFTER_BUSY_MILLIS - 1);
+        assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
+        verify(gemini, times(1)).summarize(any(), any());
+
+        clock.advanceMillis(1);
         assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
         verify(gemini, times(2)).summarize(any(), any());
     }
