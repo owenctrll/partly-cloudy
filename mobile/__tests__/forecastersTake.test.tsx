@@ -23,7 +23,7 @@ const backendTake = {
   whatCouldChange: '',
   office: 'Norman, OK',
   officeId: 'OUN',
-  issuedAt: '2026-11-09T17:18:00+00:00',
+  issuedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
   sourceProductId: 'abc',
 };
 
@@ -70,6 +70,13 @@ describe('fetchForecastersTake', () => {
       expect.stringContaining('/api/ai/summary?lat=36.1156&lon=-97.0584'),
       { headers: { Authorization: expect.stringMatching(/^Bearer /) } },
     );
+  });
+
+  test('throws for a take over a day old, so the card stays hidden', async () => {
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ ...backendTake, issuedAt: old }) });
+
+    await expect(fetchForecastersTake(stillwater)).rejects.toThrow('over a day old');
   });
 
   test('throws when the backend has no take (503)', async () => {

@@ -43,7 +43,12 @@ export function toForecastersTake(raw: BackendTake): ForecastersTake {
   };
 }
 
-/** The Forecaster's Take for a location's NWS office. Throws if there isn't one. */
+// A take this old talks about days that have already gone by, so the card
+// is better left out. The backend won't send one either; this covers an
+// older backend.
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The Forecaster's Take for a location's NWS office. Throws if there isn't a recent one. */
 export async function fetchForecastersTake(location: SavedLocation): Promise<ForecastersTake> {
   const url = `${BASE_URL}/api/ai/summary?lat=${location.latitude}&lon=${location.longitude}`;
   const response = await fetch(url, {
@@ -52,5 +57,9 @@ export async function fetchForecastersTake(location: SavedLocation): Promise<For
   if (!response.ok) {
     throw new Error(`Forecaster’s Take request failed for ${location.city} (${response.status})`);
   }
-  return toForecastersTake(await response.json());
+  const take = toForecastersTake(await response.json());
+  if (Date.now() - new Date(take.issuedAt).getTime() > MAX_AGE_MS) {
+    throw new Error(`The Forecaster’s Take for ${location.city} is over a day old`);
+  }
+  return take;
 }
