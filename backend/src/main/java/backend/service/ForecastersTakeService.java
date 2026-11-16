@@ -77,8 +77,8 @@ public class ForecastersTakeService {
             ForecastService forecastService,
             ForecastersTakeStore store,
             WeatherCache weatherCache,
-            // Stay a little under Gemini's 500/day so other uses (and other
-            // server instances, which count separately) have room.
+            // Stay a little under Gemini's 500/day so other uses of the key,
+            // like local testing, have room.
             @Value("${gemini.daily-budget:450}") int dailyBudget) {
         this(geminiService, forecastService, store, weatherCache, dailyBudget, Clock.systemUTC());
     }
@@ -219,8 +219,14 @@ public class ForecastersTakeService {
                 "The Forecaster's Take is unavailable right now.", cause);
     }
 
+    // Counted in Firestore, shared by every instance and kept across restarts.
+    // If Firestore fails, this instance's own count is used instead.
     private synchronized boolean takeFromBudget() {
         LocalDate today = LocalDate.now(clock.withZone(QUOTA_ZONE));
+        Boolean counted = store.takeFromDailyBudget(today.toString(), dailyBudget);
+        if (counted != null) {
+            return counted;
+        }
         if (!today.equals(budgetDay)) {
             budgetDay = today;
             usedToday = 0;

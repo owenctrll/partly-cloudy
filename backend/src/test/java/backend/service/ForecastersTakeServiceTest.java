@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -80,6 +81,9 @@ class ForecastersTakeServiceTest {
         gemini = mock(GeminiService.class);
         forecast = mock(ForecastService.class);
         store = mock(ForecastersTakeStore.class);
+        // Mockito would answer false; null means Firestore couldn't count, so
+        // these tests use the service's own count unless a test says otherwise.
+        when(store.takeFromDailyBudget(any(), anyInt())).thenReturn(null);
         weatherCache = new WeatherCache();
         clock = new TestClock();
         service = newService(450);
@@ -236,6 +240,31 @@ class ForecastersTakeServiceTest {
         // 18:00 UTC is 10 AM Pacific; 14 hours later it's the next Pacific day.
         clock.advanceMillis(14 * 60 * 60 * 1000L);
         nextDiscussionCheck();
+        service.getForOffice("LUB");
+        verify(gemini, times(2)).summarize(any(), any());
+    }
+
+    @Test
+    void dailyBudget_usesTheSharedCountInFirestore() {
+        when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
+        when(gemini.summarize(any(), any())).thenReturn(take("A"));
+        // Other instances have used up today's requests.
+        when(store.takeFromDailyBudget("2026-11-09", 450)).thenReturn(false);
+
+        assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
+        verify(gemini, never()).summarize(any(), any());
+    }
+
+    @Test
+    void dailyBudget_firestoreAllows_evenPastThisInstancesOwnCount() {
+        service = newService(1);
+        when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
+        when(gemini.latestDiscussion("LUB")).thenReturn(new Discussion(
+                "LUB", "Lubbock, TX", "L", "t", null, "text"));
+        when(gemini.summarize(any(), any())).thenReturn(take("A"));
+        when(store.takeFromDailyBudget("2026-11-09", 1)).thenReturn(true);
+
+        service.getForOffice("OUN");
         service.getForOffice("LUB");
         verify(gemini, times(2)).summarize(any(), any());
     }
