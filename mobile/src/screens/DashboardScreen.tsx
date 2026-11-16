@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LocationCard, RowPosition } from '../components/LocationCard';
 import { AlertEntry, AlertsNowPanel } from '../components/AlertsNowPanel';
-import { CurrentLocationCard } from '../components/CurrentLocationCard';
+import { CurrentLocationCard, type SaveCityOffer } from '../components/CurrentLocationCard';
 import { SideMenu } from '../components/SideMenu';
 import { radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { SkyTintProvider, useClaimScreenTint, useThemedStyles } from '../theme/ThemeContext';
@@ -15,6 +15,7 @@ import { useAutoRefresh } from '../utils/useAutoRefresh';
 import { fetchAllWeather, fetchTopAlerts, keepWhereFailed } from '../services/weather';
 import { useLocations } from '../locations/LocationsContext';
 import { useCurrentLocation } from '../locations/useCurrentLocation';
+import { cityKey, findCity, isCitySaved } from '../locations/currentCity';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { LocationWeather, SavedLocation, WeatherAlert } from '../types';
@@ -47,6 +48,7 @@ export function DashboardScreen() {
     loading: locationsLoading,
     loadFailed: locationsFailed,
     reload: reloadLocations,
+    add: addLocation,
   } = useLocations();
   const {
     state: current,
@@ -54,7 +56,13 @@ export function DashboardScreen() {
     refreshInBackground: refreshCurrentInBackground,
     requestPermission,
   } = useCurrentLocation();
-  const { setShowCurrentLocation } = useDashboardSettings();
+  const {
+    loaded: dashboardSettingsLoaded,
+    setShowCurrentLocation,
+    dismissedCityOffers,
+    dismissCityOffer,
+  } = useDashboardSettings();
+  const [addingCurrentCity, setAddingCurrentCity] = useState(false);
   const { settings } = useNotificationSettings();
   const [menuOpen, setMenuOpen] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, WeatherAlert>>({});
@@ -149,6 +157,40 @@ export function DashboardScreen() {
 
   const openDetail = (location: SavedLocation) =>
     navigation.navigate('LocationDetail', { location, alert: alerts[location.id], weather: weather[location.id] });
+
+  // Offer to save the current city when it isn't saved yet, since alerts
+  // only cover saved places. Only once the saved list has loaded, so it
+  // doesn't flash for a city that turns out to be saved.
+  const currentCity = current.status === 'ready' ? current.location : undefined;
+  const cityOffer: SaveCityOffer | undefined =
+    currentCity &&
+    !locationsLoading &&
+    !locationsFailed &&
+    dashboardSettingsLoaded &&
+    !isCitySaved(locations, currentCity) &&
+    !dismissedCityOffers.includes(cityKey(currentCity))
+      ? {
+          adding: addingCurrentCity,
+          onAdd: async () => {
+            setAddingCurrentCity(true);
+            try {
+              await addLocation(await findCity(currentCity));
+              AccessibilityInfo.announceForAccessibility(
+                `Added ${currentCity.city}. You’ll get alerts for it.`,
+              );
+            } catch (e) {
+              console.warn('Couldn’t add the current city', e);
+              Alert.alert(
+                'Couldn’t add this city',
+                `Try again, or add ${currentCity.city} with the + button.`,
+              );
+            } finally {
+              setAddingCurrentCity(false);
+            }
+          },
+          onDismiss: () => dismissCityOffer(cityKey(currentCity)),
+        }
+      : undefined;
 
   const openCurrentDetail = () => {
     if (current.status !== 'ready') return;
@@ -266,6 +308,7 @@ export function DashboardScreen() {
 
             <CurrentLocationCard
               state={current}
+              offer={cityOffer}
               onPress={openCurrentDetail}
               onRetry={refreshCurrent}
               onAllow={requestPermission}
