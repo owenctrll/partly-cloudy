@@ -28,11 +28,17 @@ export function isStaleTake(issuedAt: string, now: Date = new Date()): boolean {
   return now.getTime() - new Date(issuedAt).getTime() > STALE_AFTER_MS;
 }
 
+export const WARNING_NOTE = 'A warning is in effect. Follow the alert above.';
+
 interface Props {
   take: ForecastersTake;
+  // A warning is in effect here. The summary may be hours older than the
+  // warning and can't speak to it, so the card points back to the alert
+  // instead of seeming to say something different.
+  warningActive?: boolean;
 }
 
-export function ForecastersTakeCard({ take }: Props) {
+export function ForecastersTakeCard({ take, warningActive = false }: Props) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState(false);
 
@@ -46,8 +52,8 @@ export function ForecastersTakeCard({ take }: Props) {
         style={({ pressed }) => [styles.padded, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`Forecaster’s Take. ${take.headline}. ${CONFIDENCE_LABEL[take.confidence]}.${
-          stale ? ` Older summary, issued ${issued}.` : ''}`}
+        accessibilityLabel={`Forecaster’s Take. ${warningActive ? `${WARNING_NOTE} ` : ''}${take.headline}. ${
+          CONFIDENCE_LABEL[take.confidence]}.${stale ? ` Older summary, issued ${issued}.` : ''}`}
         accessibilityHint={open ? 'Shows less' : 'Shows the full summary'}
       >
         <View style={styles.titleRow}>
@@ -62,6 +68,7 @@ export function ForecastersTakeCard({ take }: Props) {
             <Text style={styles.confidenceLabel}>{CONFIDENCE_LABEL[take.confidence]}</Text>
           </View>
         </View>
+        {warningActive && <Text style={styles.warningNote}>{WARNING_NOTE}</Text>}
         <Text style={styles.headline}>{take.headline}</Text>
         {stale && <Text style={styles.muted}>Older summary · issued {issued}</Text>}
         <Text style={styles.more}>{open ? 'Show less  ⌃' : 'Read more  ⌄'}</Text>
@@ -112,6 +119,7 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   meterBarOn: { backgroundColor: colors.accent },
   confidenceLabel: { ...typography.caption, fontFamily: fonts.semiBold, color: colors.text },
   headline: { ...typography.h2, fontSize: 17, lineHeight: 22, color: colors.text },
+  warningNote: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.text },
   more: { ...typography.label, color: colors.accent },
   body: { paddingHorizontal: spacing.md - 4, paddingBottom: spacing.md - 4, gap: spacing.sm },
   points: { gap: spacing.xs },

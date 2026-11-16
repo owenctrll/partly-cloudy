@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { getAuth } from '@react-native-firebase/auth';
-import { ForecastersTakeCard, isStaleTake } from '../src/components/ForecastersTakeCard';
+import { ForecastersTakeCard, isStaleTake, WARNING_NOTE } from '../src/components/ForecastersTakeCard';
 import { fetchForecastersTake, toForecastersTake } from '../src/services/forecastersTake';
 import { ThemeProvider } from '../src/theme/ThemeContext';
 import type { ForecastersTake, SavedLocation } from '../src/types';
@@ -90,10 +90,12 @@ describe('ForecastersTakeCard', () => {
     issuedAt: new Date().toISOString(),
   };
 
-  async function render(card: ForecastersTake) {
+  async function render(card: ForecastersTake, warningActive = false) {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
-      renderer = ReactTestRenderer.create(<ThemeProvider><ForecastersTakeCard take={card} /></ThemeProvider>);
+      renderer = ReactTestRenderer.create(
+        <ThemeProvider><ForecastersTakeCard take={card} warningActive={warningActive} /></ThemeProvider>,
+      );
     });
     return renderer;
   }
@@ -109,6 +111,14 @@ describe('ForecastersTakeCard', () => {
     expect(shown).toContain('Medium confidence');
     expect(shown).not.toContain(take.keyPoints[0]);
     expect(shown.some(t => t.startsWith('Older summary'))).toBe(false);
+    expect(shown).not.toContain(WARNING_NOTE);
+  });
+
+  test('during a warning, the folded card points to the alert, for screen readers too', async () => {
+    const renderer = await render(take, true);
+    expect(textOf(renderer)).toContain(WARNING_NOTE);
+    const button = renderer.root.findAll(node => node.props.accessibilityRole === 'button')[0];
+    expect(button.props.accessibilityLabel).toContain(WARNING_NOTE);
   });
 
   test('opened, it shows the points and source, and skips an empty "What could change"', async () => {

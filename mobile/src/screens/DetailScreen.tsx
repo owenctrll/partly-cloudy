@@ -15,6 +15,7 @@ import { SkyCard, skyText } from '../components/SkyCard';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SkyBackdrop } from '../components/SkyBackdrop';
+import { alertLevel } from '../utils/alertLevel';
 import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/weather';
@@ -235,7 +236,12 @@ export function DetailScreen({ navigation, route }: Props) {
             )}
 
             {/* High on the screen but folded, so it doesn't push the rest down. */}
-            {take && <ForecastersTakeCard take={take} />}
+            {take && (
+                <ForecastersTakeCard
+                    take={take}
+                    warningActive={alert !== undefined && alertLevel(alert.headline) === 'act'}
+                />
+            )}
 
             {snapshot && weather && weather.stats.length > 0 && (
                 <WeatherDetailsCard snapshot={snapshot} stats={weather.stats} />
