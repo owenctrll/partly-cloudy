@@ -12,15 +12,23 @@ import { WeatherIcon } from './WeatherIcon';
 // The weather where the phone is, at the top of the dashboard: a compact
 // sky card once it's loaded, otherwise a plain card saying what's needed.
 
+// An offer to save the current city, so its alerts reach this person.
+export interface SaveCityOffer {
+  adding: boolean;
+  onAdd: () => void;
+  onDismiss: () => void;
+}
+
 interface Props {
   state: CurrentLocationState;
+  offer?: SaveCityOffer;
   onPress: () => void;
   onRetry: () => void;
   onAllow: () => void;
   onHide: () => void;
 }
 
-export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }: Props) {
+export function CurrentLocationCard({ state, offer, onPress, onRetry, onAllow, onHide }: Props) {
   const { colors } = useTheme();
   const styles = useThemedStyles(makeStyles);
 
@@ -31,41 +39,73 @@ export function CurrentLocationCard({ state, onPress, onRetry, onAllow, onHide }
     const { snapshot } = weather;
     const place = location.state ? `${location.city}, ${location.state}` : location.city;
     return (
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [styles.skyWrapper, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={`Current location, ${place}. ${Math.round(snapshot.temperatureF)} degrees, ${snapshot.shortForecast}.${
-          alert ? ` Active alert: ${alert.headline}` : ''
-        }`}
-      >
-        <SkyCard condition={snapshot.condition} compact style={alert ? styles.skyAttached : undefined}>
-          <View style={styles.skyRow}>
-            <WeatherIcon condition={snapshot.condition} size={64} onSky />
-            <View style={styles.skyText}>
-              <Text style={styles.eyebrow}>Current location</Text>
-              <Text style={styles.skyCity} numberOfLines={1}>{place}</Text>
-              <Text style={styles.skyForecast} numberOfLines={1}>{snapshot.shortForecast}</Text>
+      <View style={styles.skyWrapper}>
+        <Pressable
+          onPress={onPress}
+          style={({ pressed }) => pressed && styles.pressed}
+          accessibilityRole="button"
+          accessibilityLabel={`Current location, ${place}. ${Math.round(snapshot.temperatureF)} degrees, ${snapshot.shortForecast}.${
+            alert ? ` Active alert: ${alert.headline}` : ''
+          }`}
+        >
+          <SkyCard condition={snapshot.condition} compact style={alert || offer ? styles.skyAttached : undefined}>
+            <View style={styles.skyRow}>
+              <WeatherIcon condition={snapshot.condition} size={64} onSky />
+              <View style={styles.skyText}>
+                <Text style={styles.eyebrow}>Current location</Text>
+                <Text style={styles.skyCity} numberOfLines={1}>{place}</Text>
+                <Text style={styles.skyForecast} numberOfLines={1}>{snapshot.shortForecast}</Text>
+              </View>
+              <Text style={styles.skyTemp}>{Math.round(snapshot.temperatureF)}°</Text>
             </View>
-            <Text style={styles.skyTemp}>{Math.round(snapshot.temperatureF)}°</Text>
-          </View>
-        </SkyCard>
-        {/* Alerts now already shows this alert in full, so here it's a
-            quiet one-line reminder under the card. */}
-        {alert && (
-          <View style={styles.alertRow}>
-            <AlertLevelIcon
-              level={alertLevel(alert.headline)}
-              color={colors.severity[alertColorKey(alert.headline)]}
-              cutout={colors.surface}
-              size={16}
-            />
-            <Text style={styles.alertText} numberOfLines={1}>
-              {alert.headline}, {formatUntil(alertEnds(alert))}
-            </Text>
+          </SkyCard>
+          {/* Alerts now already shows this alert in full, so here it's a
+              quiet one-line reminder under the card. */}
+          {alert && (
+            <View style={[styles.alertRow, offer && styles.rowAttached]}>
+              <AlertLevelIcon
+                level={alertLevel(alert.headline)}
+                color={colors.severity[alertColorKey(alert.headline)]}
+                cutout={colors.surface}
+                size={16}
+              />
+              <Text style={styles.alertText} numberOfLines={1}>
+                {alert.headline}, {formatUntil(alertEnds(alert))}
+              </Text>
+            </View>
+          )}
+        </Pressable>
+        {offer && (
+          <View style={styles.offerRow}>
+            <Text style={styles.offerTitle}>Get alerts for {location.city}?</Text>
+            <Text style={styles.offerText}>Alerts only cover places you’ve saved.</Text>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={offer.onAdd}
+                disabled={offer.adding}
+                style={({ pressed }) => [styles.action, styles.actionPrimary, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${place} to my places`}
+                accessibilityState={{ disabled: offer.adding, busy: offer.adding }}
+              >
+                <Text style={[styles.actionText, styles.actionTextPrimary]}>
+                  {offer.adding ? 'Adding…' : 'Add to my places'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={offer.onDismiss}
+                disabled={offer.adding}
+                style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Not now, don’t add ${place}`}
+                accessibilityState={{ disabled: offer.adding }}
+              >
+                <Text style={styles.actionText}>Not now</Text>
+              </Pressable>
+            </View>
           </View>
         )}
-      </Pressable>
+      </View>
     );
   }
 
@@ -140,6 +180,20 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderBottomLeftRadius: radius.lg,
     borderBottomRightRadius: radius.lg,
   },
+  // A row with another row under it squares off its bottom corners.
+  rowAttached: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  offerRow: {
+    gap: spacing.xs,
+    padding: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: colors.border,
+    borderBottomLeftRadius: radius.lg,
+    borderBottomRightRadius: radius.lg,
+  },
+  offerTitle: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+  offerText: { ...typography.bodySmall, color: colors.textMuted },
   alertText: { ...typography.bodySmall, fontFamily: fonts.semiBold, fontSize: 13.5, color: colors.text, flexShrink: 1 },
   plainCard: {
     backgroundColor: colors.surface,
@@ -154,6 +208,8 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   plainMessage: { ...typography.body, color: colors.text },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
   action: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,

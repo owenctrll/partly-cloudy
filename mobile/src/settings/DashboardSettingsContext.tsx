@@ -11,17 +11,22 @@ interface DashboardSettings {
   // Whether the app has shown the location prompt yet. It's only shown on
   // its own once; after that the card offers a button instead.
   askedForLocation: boolean;
+  // Cities (see cityKey) where the person said "Not now" to saving their
+  // current location, so it isn't offered there again.
+  dismissedCityOffers: string[];
 }
 
 const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = {
   showCurrentLocation: true,
   askedForLocation: false,
+  dismissedCityOffers: [],
 };
 
 interface DashboardSettingsContextValue extends DashboardSettings {
   loaded: boolean;
   setShowCurrentLocation: (show: boolean) => void;
   markAskedForLocation: () => void;
+  dismissCityOffer: (key: string) => void;
 }
 
 const DashboardSettingsContext = createContext<DashboardSettingsContextValue | null>(null);
@@ -103,6 +108,9 @@ export function DashboardSettingsProvider({ children }: { children: React.ReactN
         setSettings({
           showCurrentLocation: stored.showCurrentLocation ?? true,
           askedForLocation: stored.askedForLocation ?? false,
+          dismissedCityOffers: Array.isArray(stored.dismissedCityOffers)
+            ? stored.dismissedCityOffers.filter((key): key is string => typeof key === 'string')
+            : [],
         });
       }
 
@@ -142,6 +150,15 @@ export function DashboardSettingsProvider({ children }: { children: React.ReactN
     [],
   );
   const markAskedForLocation = useCallback(() => setSettings(prev => ({ ...prev, askedForLocation: true })), []);
+  const dismissCityOffer = useCallback(
+    (key: string) =>
+      setSettings(prev =>
+        prev.dismissedCityOffers.includes(key)
+          ? prev
+          : { ...prev, dismissedCityOffers: [...prev.dismissedCityOffers, key] },
+      ),
+    [],
+  );
 
   const value = useMemo<DashboardSettingsContextValue>(
     () => ({
@@ -149,8 +166,9 @@ export function DashboardSettingsProvider({ children }: { children: React.ReactN
       loaded,
       setShowCurrentLocation,
       markAskedForLocation,
+      dismissCityOffer,
     }),
-    [settings, loaded, setShowCurrentLocation, markAskedForLocation],
+    [settings, loaded, setShowCurrentLocation, markAskedForLocation, dismissCityOffer],
   );
 
   return <DashboardSettingsContext.Provider value={value}>{children}</DashboardSettingsContext.Provider>;
