@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,29 +113,29 @@ class ForecastersTakeServiceTest {
     @Test
     void summarizesOncePerDiscussion() {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
-        when(gemini.summarize(any())).thenReturn(take("A"));
+        when(gemini.summarize(any(), any())).thenReturn(take("A"));
 
         GeminiSummary first = service.getForOffice("OUN");
         nextDiscussionCheck();
         GeminiSummary second = service.getForOffice("OUN");
 
         assertSame(first, second);
-        verify(gemini, times(1)).summarize(any());
+        verify(gemini, times(1)).summarize(any(), any());
         verify(store).save(first);
     }
 
     @Test
     void newDiscussion_getsANewSummary() {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
-        when(gemini.summarize(any())).thenReturn(take("A"));
+        when(gemini.summarize(any(), any())).thenReturn(take("A"));
         service.getForOffice("OUN");
 
         nextDiscussionCheck();
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("B"));
-        when(gemini.summarize(any())).thenReturn(take("B"));
+        when(gemini.summarize(any(), any())).thenReturn(take("B"));
 
         assertEquals("B", service.getForOffice("OUN").getSourceProductId());
-        verify(gemini, times(2)).summarize(any());
+        verify(gemini, times(2)).summarize(any(), any());
     }
 
     @Test
@@ -144,14 +145,14 @@ class ForecastersTakeServiceTest {
         when(store.load("OUN")).thenReturn(take("A"));
 
         assertEquals("A", service.getForOffice("OUN").getSourceProductId());
-        verify(gemini, never()).summarize(any());
+        verify(gemini, never()).summarize(any(), any());
     }
 
     @Test
     void geminiFails_returnsThePreviousTake() {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("B"));
         when(store.load("OUN")).thenReturn(take("A"));
-        when(gemini.summarize(any())).thenThrow(new IllegalStateException("429"));
+        when(gemini.summarize(any(), any())).thenThrow(new IllegalStateException("429"));
 
         assertEquals("A", service.getForOffice("OUN").getSourceProductId());
     }
@@ -159,7 +160,7 @@ class ForecastersTakeServiceTest {
     @Test
     void geminiFails_withNothingToFallBackOn_is503() {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
-        when(gemini.summarize(any())).thenThrow(new IllegalStateException("429"));
+        when(gemini.summarize(any(), any())).thenThrow(new IllegalStateException("429"));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.getForOffice("OUN"));
@@ -169,15 +170,15 @@ class ForecastersTakeServiceTest {
     @Test
     void geminiFails_waitsBeforeTryingThatDiscussionAgain() {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
-        when(gemini.summarize(any())).thenThrow(new IllegalStateException("429"));
+        when(gemini.summarize(any(), any())).thenThrow(new IllegalStateException("429"));
 
         assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
         assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
-        verify(gemini, times(1)).summarize(any());
+        verify(gemini, times(1)).summarize(any(), any());
 
         clock.advanceMillis(ForecastersTakeService.RETRY_AFTER_FAILURE_MILLIS);
         assertThrows(ResponseStatusException.class, () -> service.getForOffice("OUN"));
-        verify(gemini, times(2)).summarize(any());
+        verify(gemini, times(2)).summarize(any(), any());
     }
 
     @Test
@@ -194,17 +195,36 @@ class ForecastersTakeServiceTest {
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
         when(gemini.latestDiscussion("LUB")).thenReturn(new Discussion(
                 "LUB", "Lubbock, TX", "L", "t", null, "text"));
-        when(gemini.summarize(any())).thenReturn(take("A"));
+        when(gemini.summarize(any(), any())).thenReturn(take("A"));
 
         service.getForOffice("OUN");
         assertThrows(ResponseStatusException.class, () -> service.getForOffice("LUB"));
-        verify(gemini, times(1)).summarize(any());
+        verify(gemini, times(1)).summarize(any(), any());
 
         // 18:00 UTC is 10 AM Pacific; 14 hours later it's the next Pacific day.
         clock.advanceMillis(14 * 60 * 60 * 1000L);
         nextDiscussionCheck();
         service.getForOffice("LUB");
-        verify(gemini, times(2)).summarize(any());
+        verify(gemini, times(2)).summarize(any(), any());
+    }
+
+    @Test
+    void dailyBudget_countsTheRewriteRequest() {
+        service = newService(2);
+        when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
+        when(gemini.latestDiscussion("LUB")).thenReturn(new Discussion(
+                "LUB", "Lubbock, TX", "L", "t", null, "text"));
+        // Gemini's first answer needs a rewrite, so OUN asks for a second request.
+        when(gemini.summarize(any(), any())).thenAnswer(invocation -> {
+            BooleanSupplier mayAskAgain = invocation.getArgument(1);
+            mayAskAgain.getAsBoolean();
+            return take("A");
+        });
+
+        service.getForOffice("OUN");
+        // Both requests are used up, so LUB isn't summarized.
+        assertThrows(ResponseStatusException.class, () -> service.getForOffice("LUB"));
+        verify(gemini, times(1)).summarize(any(), any());
     }
 
     @Test
@@ -212,7 +232,7 @@ class ForecastersTakeServiceTest {
         CountDownLatch inGemini = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
-        when(gemini.summarize(any())).thenAnswer(invocation -> {
+        when(gemini.summarize(any(), any())).thenAnswer(invocation -> {
             inGemini.countDown();
             release.await(5, TimeUnit.SECONDS);
             return take("A");
@@ -234,7 +254,7 @@ class ForecastersTakeServiceTest {
         } finally {
             pool.shutdownNow();
         }
-        verify(gemini, times(1)).summarize(any());
+        verify(gemini, times(1)).summarize(any(), any());
     }
 
     @Test

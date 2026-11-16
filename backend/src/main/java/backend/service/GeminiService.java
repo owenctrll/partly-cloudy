@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -119,28 +120,37 @@ public class GeminiService {
                 cleanDiscussion(productText));
     }
 
+    /** {@link #summarize(Discussion, BooleanSupplier)} with no limit on the rewrite request. */
+    public GeminiSummary summarize(Discussion discussion) {
+        return summarize(discussion, () -> true);
+    }
+
     /**
      * Has Gemini write the Forecaster's Take for one discussion. This is the
-     * only method that spends a Gemini request; callers should cache the
-     * result by the discussion's product ID.
+     * only method that spends Gemini requests; callers should cache the
+     * result by the discussion's product ID. It makes one request, plus a
+     * second to fix the answer only if {@code mayAskAgain} agrees, so a
+     * caller's daily budget counts every request.
      */
-    public GeminiSummary summarize(Discussion discussion) {
+    public GeminiSummary summarize(Discussion discussion, BooleanSupplier mayAskAgain) {
         String answer = askGemini(discussion, null, null);
         GeminiSummary summary = toSummary(parseJson(answer));
 
-        // The prompt bans jargon and "today"/"tonight", but the model still
-        // slips sometimes. Ask once more, naming the words; if they're still
-        // there, don't show it.
+        // The prompt bans jargon and "today"/"tonight" and asks for short key
+        // points, but the model still slips sometimes. Ask once more, naming
+        // what to fix. Banned words still there means don't show it; a long
+        // point is only harder to read, so that answer is kept.
         List<String> banned = bannedWords(summary);
-        if (!banned.isEmpty()) {
-            String feedback = "Your answer used words the reader won't understand or that "
-                    + "will be wrong later in the day: " + String.join(", ", banned)
-                    + ". Rewrite the same answer without them, following every rule.";
-            summary = toSummary(parseJson(askGemini(discussion, answer, feedback)));
-            banned = bannedWords(summary);
+        List<String> tooLong = longKeyPoints(summary);
+        if (!banned.isEmpty() || !tooLong.isEmpty()) {
+            if (mayAskAgain.getAsBoolean()) {
+                summary = toSummary(parseJson(
+                        askGemini(discussion, answer, rewriteFeedback(banned, tooLong))));
+                banned = bannedWords(summary);
+            }
             if (!banned.isEmpty()) {
                 throw new IllegalStateException(
-                        "Gemini's summary still uses banned words: " + banned);
+                        "Gemini's summary uses banned words: " + banned);
             }
         }
 
@@ -213,6 +223,36 @@ public class GeminiService {
             }
         }
         return new ArrayList<>(found);
+    }
+
+    // The prompt asks for under 25 words; this leaves room for a hazard's
+    // list of places before asking for a shorter one.
+    static final int MAX_KEY_POINT_WORDS = 32;
+
+    /** Key points too long to read at a glance. */
+    static List<String> longKeyPoints(GeminiSummary summary) {
+        List<String> found = new ArrayList<>();
+        for (String point : summary.getKeyPoints()) {
+            if (point.trim().split("\\s+").length > MAX_KEY_POINT_WORDS) {
+                found.add(point);
+            }
+        }
+        return found;
+    }
+
+    static String rewriteFeedback(List<String> banned, List<String> tooLong) {
+        StringBuilder feedback = new StringBuilder();
+        if (!banned.isEmpty()) {
+            feedback.append("Your answer used words the reader won't understand or that ")
+                    .append("will be wrong later in the day: ").append(String.join(", ", banned))
+                    .append(". ");
+        }
+        if (!tooLong.isEmpty()) {
+            feedback.append("These key points are too long; keep each under 25 words, ")
+                    .append("keeping every hazard and place: \"")
+                    .append(String.join("\", \"", tooLong)).append("\". ");
+        }
+        return feedback.append("Rewrite the same answer to fix this, following every rule.").toString();
     }
 
     /** Fetches and summarizes the latest discussion, with no caching (for trying prompts). */

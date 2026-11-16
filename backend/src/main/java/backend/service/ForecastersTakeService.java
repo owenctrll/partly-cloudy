@@ -140,7 +140,8 @@ public class ForecastersTakeService {
             }
 
             try {
-                GeminiSummary fresh = geminiService.summarize(discussion);
+                // A rewrite request comes out of the same budget.
+                GeminiSummary fresh = geminiService.summarize(discussion, this::takeFromBudget);
                 latest.put(office, fresh);
                 failedUntil.remove(discussion.productId());
                 store.save(fresh);

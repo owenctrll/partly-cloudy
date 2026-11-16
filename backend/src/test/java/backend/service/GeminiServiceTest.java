@@ -184,6 +184,26 @@ class GeminiServiceTest {
     }
 
     @Test
+    void longKeyPoints_flagsOnlyPointsOverTheLimit() {
+        String longPoint = "Monday: " + "word ".repeat(GeminiService.MAX_KEY_POINT_WORDS).trim();
+        GeminiSummary summary = summaryWith("Rain Monday", "Sunday: Dry and mild.", longPoint);
+
+        assertEquals(List.of(longPoint), GeminiService.longKeyPoints(summary));
+        assertEquals(List.of(), GeminiService.longKeyPoints(
+                summaryWith("Rain Monday", "Sunday: Dry and mild.")));
+    }
+
+    @Test
+    void rewriteFeedback_namesWhatToFix() {
+        String feedback = GeminiService.rewriteFeedback(List.of("tonight"), List.of("Monday: long"));
+        assertTrue(feedback.contains("tonight"));
+        assertTrue(feedback.contains("\"Monday: long\""));
+
+        feedback = GeminiService.rewriteFeedback(List.of(), List.of("Monday: long"));
+        assertFalse(feedback.contains("won't understand"));
+    }
+
+    @Test
     void unsupportedNumbers_catchesNumbersNotInTheDiscussion() throws IOException {
         String discussion = GeminiService.cleanDiscussion(fixture("oun.txt"));
         GeminiSummary summary = new GeminiSummary();
