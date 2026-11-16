@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -35,6 +36,9 @@ public class GeminiService {
     private static final Duration NWS_READ_TIMEOUT = Duration.ofSeconds(10);
     // Gemini usually answers in a few seconds, but long discussions can take longer.
     private static final Duration GEMINI_READ_TIMEOUT = Duration.ofSeconds(30);
+    // Gemini answers 503 "high demand" in short spikes, so it's worth one
+    // more try after a moment.
+    private static final Duration BUSY_RETRY_DELAY = Duration.ofSeconds(3);
 
     private static final Set<String> CONFIDENCE_LEVELS = Set.of("high", "medium", "low");
     private static final int MAX_KEY_POINTS = 4;
@@ -128,12 +132,21 @@ public class GeminiService {
     /**
      * Has Gemini write the Forecaster's Take for one discussion. This is the
      * only method that spends Gemini requests; callers should cache the
-     * result by the discussion's product ID. It makes one request, plus a
-     * second to fix the answer only if {@code mayAskAgain} agrees, so a
-     * caller's daily budget counts every request.
+     * result by the discussion's product ID. It makes one request, plus one
+     * more when Gemini is busy and one to fix the answer, each only if
+     * {@code mayAskAgain} agrees, so a caller's daily budget counts every request.
      */
     public GeminiSummary summarize(Discussion discussion, BooleanSupplier mayAskAgain) {
-        String answer = askGemini(discussion, null, null);
+        String answer;
+        try {
+            answer = askGemini(discussion, null, null);
+        } catch (HttpServerErrorException.ServiceUnavailable busy) {
+            if (!mayAskAgain.getAsBoolean()) {
+                throw busy;
+            }
+            pause(BUSY_RETRY_DELAY);
+            answer = askGemini(discussion, null, null);
+        }
         GeminiSummary summary = toSummary(parseJson(answer));
 
         // The prompt bans jargon and "today"/"tonight" and asks for short key
@@ -168,6 +181,15 @@ public class GeminiService {
         }
 
         return summary;
+    }
+
+    private static void pause(Duration delay) {
+        try {
+            Thread.sleep(delay.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting to retry Gemini.", e);
+        }
     }
 
     // One Gemini request. With a previous answer and feedback, asks for a rewrite.

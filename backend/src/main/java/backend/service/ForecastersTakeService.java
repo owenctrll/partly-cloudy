@@ -2,6 +2,7 @@ package backend.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,8 +31,8 @@ import tools.jackson.databind.JsonNode;
  *  3. Otherwise ask Gemini, one request at a time per office, within a
  *     daily budget, and store the result.
  *  4. If that fails, return the office's previous take, which shows its own
- *     issue time. With nothing to fall back on, answer 503 so the app hides
- *     the card.
+ *     issue time, as long as it's under a day old. With nothing recent to
+ *     fall back on, answer 503 so the app hides the card.
  */
 @Service
 public class ForecastersTakeService {
@@ -43,6 +44,9 @@ public class ForecastersTakeService {
     // After Gemini fails for a discussion, wait this long before trying it again,
     // so a rate limit or outage isn't hit again by every request.
     static final long RETRY_AFTER_FAILURE_MILLIS = 15 * 60 * 1000;
+    // An older take talks about days that have already gone by, so it's
+    // worse than no card. Offices issue a new discussion about every 6 hours.
+    static final long MAX_FALLBACK_AGE_MILLIS = 24 * 60 * 60 * 1000;
     // Gemini's daily limits reset at midnight Pacific time.
     private static final ZoneId QUOTA_ZONE = ZoneId.of("America/Los_Angeles");
 
@@ -188,10 +192,20 @@ public class ForecastersTakeService {
                 latest.put(office, previous);
             }
         }
-        if (previous != null) {
+        if (previous != null && isRecent(previous)) {
             return previous;
         }
         throw unavailable(cause);
+    }
+
+    private boolean isRecent(GeminiSummary take) {
+        try {
+            long issued = OffsetDateTime.parse(take.getIssuedAt()).toInstant().toEpochMilli();
+            return clock.millis() - issued <= MAX_FALLBACK_AGE_MILLIS;
+        } catch (RuntimeException e) {
+            // No readable issue time means its age is unknown, so don't show it.
+            return false;
+        }
     }
 
     private static ResponseStatusException unavailable(Throwable cause) {

@@ -102,6 +102,7 @@ class ForecastersTakeServiceTest {
         take.setOffice("Norman, OK");
         take.setOfficeId("OUN");
         take.setSourceProductId(productId);
+        take.setIssuedAt("2026-11-09T11:10:00+00:00");
         return take;
     }
 
@@ -155,6 +156,19 @@ class ForecastersTakeServiceTest {
         when(gemini.summarize(any(), any())).thenThrow(new IllegalStateException("429"));
 
         assertEquals("A", service.getForOffice("OUN").getSourceProductId());
+    }
+
+    @Test
+    void geminiFails_withOnlyATakeOverADayOld_is503() {
+        GeminiSummary old = take("OLD");
+        old.setIssuedAt("2026-11-08T17:00:00+00:00");
+        when(gemini.latestDiscussion("OUN")).thenReturn(discussion("A"));
+        when(store.load("OUN")).thenReturn(old);
+        when(gemini.summarize(any(), any())).thenThrow(new IllegalStateException("503"));
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> service.getForOffice("OUN"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatusCode());
     }
 
     @Test
