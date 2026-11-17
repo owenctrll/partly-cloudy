@@ -9,7 +9,7 @@ import {
   WeatherAlert,
   WeatherCondition,
 } from '../types';
-import { cleanInstruction, parseAlertDescription, splitWatchCoverage } from '../utils/alertText';
+import { cleanInstruction, parseAlertDescription, sentenceCaseLabel, splitWatchCoverage } from '../utils/alertText';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
 import { compareAlerts } from '../utils/alertLevel';
 
@@ -300,13 +300,19 @@ export function isDaytimeAt(at: string | null, sunrise: string | null, sunset: s
   return now >= rise && now < set;
 }
 
-function periodCondition(period: BackendForecastPeriod): WeatherCondition {
-  const fromText = () =>
-    conditionFromText(period.description, !period.icon?.includes('/night/'), period.precipitationChance);
+export function periodCondition(
+  period: Pick<BackendForecastPeriod, 'description' | 'icon' | 'precipitationChance'>,
+): WeatherCondition {
+  const isDaytime = !period.icon?.includes('/night/');
   const fromIcon = conditionFromNwsIcon(period.icon);
-  // NWS draws drizzle with its rain icon; only the text says which.
-  if (fromIcon === 'rain' && fromText() === 'drizzle') return 'drizzle';
-  return fromIcon ?? fromText();
+  // NWS draws drizzle and hail with its rain icon; only the text says which.
+  // The icon has already decided precipitation is likely, so the text is
+  // read without the period's chance, which can be lower than the icon's.
+  if (fromIcon === 'rain') {
+    const kind = conditionFromText(period.description, isDaytime);
+    if (kind === 'drizzle' || kind === 'hail') return kind;
+  }
+  return fromIcon ?? conditionFromText(period.description, isDaytime, period.precipitationChance);
 }
 
 function toCompass(degrees: number | null): string {
@@ -332,21 +338,6 @@ function formatHourLabel(iso: string | null): string {
   if (!clock) return NO_VALUE;
   const { h, suffix } = to12Hour(clock.hour);
   return `${h} ${suffix}`;
-}
-
-// "9 PM", for an hour written out in words.
-function formatHourWords(iso: string | null): string {
-  const clock = localClock(iso);
-  if (!clock) return NO_VALUE;
-  const { h, suffix } = to12Hour(clock.hour);
-  return `${h} ${suffix}`;
-}
-
-// NWS short forecasts are in title case ("Chance Showers And
-// Thunderstorms"); the app shows them in sentence case.
-function sentenceCase(text: string): string {
-  const lower = text.trim().toLowerCase();
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
 function formatClockTime(iso: string | null): string {
@@ -423,7 +414,7 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
     const day = period.startTime?.slice(0, 10) !== firstDate ? 'Tomorrow' : isDaytime ? 'Today' : 'Tonight';
     return {
       label: i === 0 ? 'Now' : formatHourLabel(period.startTime),
-      when: i === 0 ? 'Now' : `${day}, ${formatHourWords(period.startTime)}`,
+      when: i === 0 ? 'Now' : `${day}, ${formatHourLabel(period.startTime)}`,
       isDaytime,
       // 'Now' matches the hero (the station reading) where it has one.
       temperatureF: Math.round(i === 0 ? temperatureF : period.temperature!),
@@ -436,7 +427,9 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
     .filter(period => period.temperature !== null || period.lowTemperature !== null)
     .map(period => ({
       label: formatDayLabel(period),
-      shortForecast: sentenceCase(period.description ?? ''),
+      // NWS short forecasts are in title case ("Chance Showers And
+      // Thunderstorms"); the app shows them in sentence case.
+      shortForecast: sentenceCaseLabel(period.description ?? ''),
       ...(period.temperature !== null ? { highF: Math.round(period.temperature) } : {}),
       ...(period.lowTemperature !== null ? { lowF: Math.round(period.lowTemperature) } : {}),
       precipitationChance: Math.round(period.precipitationChance ?? 0),

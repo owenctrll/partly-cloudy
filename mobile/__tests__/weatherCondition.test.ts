@@ -1,4 +1,4 @@
-import { conditionFromNwsIcon, conditionFromText, isDaytimeAt } from '../src/services/weather';
+import { conditionFromNwsIcon, conditionFromText, isDaytimeAt, periodCondition } from '../src/services/weather';
 
 // Icon URLs and descriptions are real ones from GET /api/weather/current.
 const icon = (path: string) => `https://api.weather.gov/icons/land/${path}?size=small`;
@@ -70,6 +70,23 @@ test('station descriptions', () => {
 test('forecast text ignores unlikely precipitation', () => {
   expect(conditionFromText('Slight Chance Rain Showers', true, 20)).toBe('cloudy');
   expect(conditionFromText('Rain Showers Likely', true, 60)).toBe('rain');
+});
+
+test('forecast periods take drizzle and hail from the text', () => {
+  const period = (code: string, description: string, precipitationChance: number | null = null) => ({
+    icon: icon(code),
+    description,
+    precipitationChance,
+  });
+  expect(periodCondition(period('day/rain,60', 'Drizzle Likely', 60))).toBe('drizzle');
+  // The period's chance can be below the icon's; the icon already says it's likely.
+  expect(periodCondition(period('day/rain', 'Slight Chance Drizzle', 20))).toBe('drizzle');
+  expect(periodCondition(period('night/rain_showers,70', 'Hail', 70))).toBe('hail');
+  expect(periodCondition(period('day/rain,60', 'Rain Likely', 60))).toBe('rain');
+  // Storms stay storms, as with station text.
+  expect(periodCondition(period('day/tsra,70', 'Thunderstorms And Hail', 70))).toBe('thunderstorms');
+  // Unlikely drizzle still shows the sky.
+  expect(periodCondition(period('day/bkn/rain,20', 'Slight Chance Drizzle', 20))).toBe('cloudy');
 });
 
 test('day or night for a UTC station observation', () => {
