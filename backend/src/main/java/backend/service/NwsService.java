@@ -76,13 +76,21 @@ public class NwsService {
 
     // Package-private, not private, so NwsServiceCacheTest can stub it.
     List<WeatherAlert> fetchActiveAlerts(double latitude, double longitude) {
-        JsonNode features = getFeatures(
-                NWS_BASE + "/alerts/active?point=" + latitude + "," + longitude);
+        // NWS lists test messages (like the Tsunami Warning Center's routine
+        // "TEST Tsunami Warning") with the real ones unless asked not to.
+        // These alerts feed the app and the push job, so a test must never
+        // get through.
+        return actualAlerts(getFeatures(
+                NWS_BASE + "/alerts/active?status=actual&point=" + latitude + "," + longitude));
+    }
 
+    // Also skips anything not marked "Actual" (Test, Exercise, System,
+    // Draft), in case the status filter above is ever dropped or ignored.
+    static List<WeatherAlert> actualAlerts(JsonNode features) {
         List<WeatherAlert> alerts = new ArrayList<>();
         for (JsonNode feature : features) {
             JsonNode properties = feature.get("properties");
-            if (properties != null) {
+            if (properties != null && "Actual".equals(getText(properties, "status"))) {
                 alerts.add(toWeatherAlert(feature, properties));
             }
         }
