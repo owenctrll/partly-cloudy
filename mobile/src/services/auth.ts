@@ -12,6 +12,7 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut as firebaseSignOut,
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -75,6 +76,21 @@ export const signIn = async (email: string, password: string) => {
 
   // Return the authenticated Firebase user.
   return userCredential.user;
+};
+
+
+// Emails a password reset link from Firebase. An address with no account
+// counts as sent too, so the screen never says which emails have accounts.
+// Emails aren't verified at sign-up, so a made-up address simply never
+// gets the link.
+export const sendPasswordReset = async (email: string) => {
+  try {
+    await sendPasswordResetEmail(auth, email);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'auth/user-not-found') {
+      throw error;
+    }
+  }
 };
 
 

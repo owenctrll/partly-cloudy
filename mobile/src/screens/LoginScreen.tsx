@@ -16,7 +16,7 @@ import { SkyBackdrop } from '../components/SkyBackdrop';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { AlertLevelIcon } from '../components/AlertBadge';
 import { tintForHour } from '../utils/skyTint';
-import { signIn, signUp } from '../services/auth';
+import { sendPasswordReset, signIn, signUp } from '../services/auth';
 
 // SPRINT 2: replaces the temporary Firebase login screen. Auth calls are
 // unchanged from that version (services/auth.ts) — sign up still creates the
@@ -28,7 +28,8 @@ import { signIn, signUp } from '../services/auth';
 // follows the clock instead: the day colors and a sun by day, navy and a
 // moon at night.
 
-type Mode = 'signIn' | 'signUp';
+// 'reset' is the forgot password view, reached from Sign in.
+type Mode = 'signIn' | 'signUp' | 'reset';
 
 // Firebase errors come back as "[auth/code] long message" — map the common
 // ones to something a user can act on.
@@ -71,15 +72,46 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // The address a reset link was sent to, shown until the email changes.
+  const [resetSentTo, setResetSentTo] = useState('');
 
   const isSignUp = mode === 'signUp';
+  const isReset = mode === 'reset';
 
   const switchMode = (next: Mode) => {
     setMode(next);
     setError('');
+    setResetSentTo('');
+  };
+
+  const changeEmail = (text: string) => {
+    setEmail(text);
+    setResetSentTo('');
+  };
+
+  const handleReset = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Enter the email you signed up with.');
+      return;
+    }
+    setError('');
+    setSubmitting(true);
+    try {
+      await sendPasswordReset(trimmedEmail);
+      setResetSentTo(trimmedEmail);
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSubmit = async () => {
+    if (isReset) {
+      await handleReset();
+      return;
+    }
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password || (isSignUp && !displayName.trim())) {
       setError(isSignUp ? 'Enter a display name, email and password.' : 'Enter your email and password.');
@@ -122,6 +154,14 @@ export function LoginScreen() {
         </View>
 
         <View style={styles.card}>
+          {isReset ? (
+            <View style={styles.resetIntro}>
+              <Text style={styles.resetTitle} accessibilityRole="header">Reset your password</Text>
+              <Text style={styles.resetHelp}>
+                Enter the email you signed up with and we’ll send you a link to choose a new password.
+              </Text>
+            </View>
+          ) : (
           <View style={styles.tabToggle}>
             {(['signIn', 'signUp'] as const).map(tab => (
               <Pressable
@@ -137,6 +177,7 @@ export function LoginScreen() {
               </Pressable>
             ))}
           </View>
+          )}
 
           {/* Keyed on mode so switching tabs remounts the fields. Inserting
               Display Name above the existing fields could leave the EMAIL
@@ -168,16 +209,18 @@ export function LoginScreen() {
                 {...focusProps('email')}
                 accessibilityLabel="Email"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={changeEmail}
                 placeholder="you@example.com"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoComplete="email"
                 textContentType="emailAddress"
+                {...(isReset ? { onSubmitEditing: handleSubmit, returnKeyType: 'send' as const } : {})}
               />
             </View>
 
+            {!isReset && (
             <View style={styles.field}>
               <Text style={styles.label}>Password</Text>
               <TextInput
@@ -194,8 +237,27 @@ export function LoginScreen() {
                 onSubmitEditing={handleSubmit}
                 returnKeyType="go"
               />
+              {!isSignUp && (
+                <Pressable
+                  onPress={() => switchMode('reset')}
+                  style={styles.forgotButton}
+                  accessibilityRole="button"
+                  hitSlop={4}
+                >
+                  <Text style={styles.forgotText}>Forgot password?</Text>
+                </Pressable>
+              )}
             </View>
+            )}
           </View>
+
+          {!!resetSentTo && (
+            <View style={styles.noticeBox} accessibilityLiveRegion="polite">
+              <Text style={styles.noticeText}>
+                If there’s an account for {resetSentTo}, a reset link is on its way. It can take a few minutes, so check your spam folder too.
+              </Text>
+            </View>
+          )}
 
           {!!error && (
             <View style={styles.errorBox} accessibilityLiveRegion="polite">
@@ -214,17 +276,29 @@ export function LoginScreen() {
             {submitting ? (
               <ActivityIndicator color={colors.onAccent} />
             ) : (
-              <Text style={styles.primaryButtonText}>{isSignUp ? 'Create account' : 'Sign in'}</Text>
+              <Text style={styles.primaryButtonText}>
+                {isReset ? (resetSentTo ? 'Send again' : 'Send reset link') : isSignUp ? 'Create account' : 'Sign in'}
+              </Text>
             )}
           </Pressable>
         </View>
 
+        {isReset ? (
+          <Pressable
+            onPress={() => switchMode('signIn')}
+            style={styles.backButton}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.switchText, styles.switchLink]}>Back to sign in</Text>
+          </Pressable>
+        ) : (
         <Text style={styles.switchText}>
           {isSignUp ? 'Already have an account? ' : 'New to Partly Cloudy? '}
           <Text style={styles.switchLink} onPress={() => switchMode(isSignUp ? 'signIn' : 'signUp')}>
             {isSignUp ? 'Sign in' : 'Create an account'}
           </Text>
         </Text>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
     </View>
@@ -277,6 +351,20 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.sm + 2,
   },
+  // Same shape as the error box; the words alone say it worked.
+  noticeBox: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.md,
+    padding: spacing.sm + 2,
+  },
+  noticeText: { ...typography.bodySmall, color: colors.text, lineHeight: 18 },
+  resetIntro: { gap: spacing.xs },
+  resetTitle: { ...typography.heading, color: colors.text },
+  resetHelp: { ...typography.bodySmall, color: colors.textMuted, lineHeight: 18 },
+  // A full-size target, though the words are small and sit at the right.
+  forgotButton: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
+  forgotText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.accent },
+  backButton: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
   errorText: { ...typography.bodySmall, color: colors.text, flex: 1, lineHeight: 18 },
   primaryButton: {
     backgroundColor: colors.accent,
