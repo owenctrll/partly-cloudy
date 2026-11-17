@@ -16,6 +16,7 @@ jest.mock('@react-native-firebase/auth', () => {
     }),
     createUserWithEmailAndPassword: jest.fn(),
     signInWithEmailAndPassword: jest.fn(),
+    sendPasswordResetEmail: jest.fn(() => Promise.resolve()),
     signOut: jest.fn(),
     getIdToken: jest.fn(() => Promise.resolve('test-token')),
     EmailAuthProvider: { credential: jest.fn((email, password) => ({ email, password })) },

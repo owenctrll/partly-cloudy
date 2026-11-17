@@ -28,6 +28,7 @@ import tools.jackson.databind.SerializationFeature;
  * The saved discussions in src/test/resources/afd, each checked for what it
  * must say (see MUST_SAY). Use these after any prompt change:
  *   GEMINI_API_KEY=... GEMINI_LIVE_OFFICES=saved ./mvnw test -Dtest=GeminiLiveTest
+ * or name some of them, to retry only those: GEMINI_LIVE_OFFICES=saved:ind,oun
  */
 @EnabledIfEnvironmentVariable(named = "GEMINI_LIVE_OFFICES", matches = ".+")
 class GeminiLiveTest {
@@ -45,6 +46,8 @@ class GeminiLiveTest {
         MUST_SAY.put("afc", List.of("blizzard", "any:thompson pass"));
         MUST_SAY.put("ajk", List.of("wind", "snow"));
         MUST_SAY.put("rah", List.of("freez", "frost"));
+        // Severe storms with damaging wind, plus a low tornado risk in the details.
+        MUST_SAY.put("ind", List.of("severe|thunderstorm", "wind"));
     }
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -55,16 +58,23 @@ class GeminiLiveTest {
         GeminiService service = new GeminiService(mapper, System.getenv("GEMINI_API_KEY"), model);
         String offices = System.getenv("GEMINI_LIVE_OFFICES").strip();
 
-        if (offices.equalsIgnoreCase("saved")) {
+        if (offices.toLowerCase().startsWith("saved")) {
+            List<String> only = offices.contains(":")
+                    ? List.of(offices.substring(offices.indexOf(':') + 1).toLowerCase().split("\\s*,\\s*"))
+                    : List.copyOf(MUST_SAY.keySet());
             int failed = 0;
-            for (Map.Entry<String, List<String>> entry : MUST_SAY.entrySet()) {
-                String name = entry.getKey();
+            for (String name : only) {
+                if (!MUST_SAY.containsKey(name)) {
+                    System.out.println("==== no saved discussion named " + name);
+                    failed++;
+                    continue;
+                }
                 System.out.println("==== saved " + name);
                 try {
                     GeminiSummary take = service.summarize(GeminiService.discussionFrom(
                             name.toUpperCase(), "saved-" + name, "", fixture(name)));
                     print(take);
-                    List<String> missing = missing(take, entry.getValue());
+                    List<String> missing = missing(take, MUST_SAY.get(name));
                     System.out.println(missing.isEmpty() ? "PASS" : "MISSING: " + missing);
                     if (!missing.isEmpty()) {
                         failed++;
@@ -74,7 +84,7 @@ class GeminiLiveTest {
                     failed++;
                 }
             }
-            System.out.println("==== " + failed + " of " + MUST_SAY.size() + " saved discussions failed");
+            System.out.println("==== " + failed + " of " + only.size() + " saved discussions failed");
             return;
         }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { fonts, radius, spacing, typography, ThemeColors } from '../constants/theme';
 import { Chevron } from '../components/Chevron';
@@ -11,7 +11,7 @@ import { removeStored, STORAGE_KEYS } from '../services/storage';
 import { SkyTintProvider, ThemePreference, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { useNotificationSettings } from '../settings/NotificationSettingsContext';
 import { useDashboardSettings } from '../settings/DashboardSettingsContext';
-import { deleteAccount, fetchBackendUser, getCurrentUser, signOut, updateBackendDisplayName } from '../services/auth';
+import { deleteAccount, getCurrentUser, signOut } from '../services/auth';
 import type { AlertLevel } from '../utils/alertLevel';
 import { useLocations } from '../locations/LocationsContext';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -73,43 +73,6 @@ export function SettingsScreen({ navigation, route }: Props) {
   const { showCurrentLocation, setShowCurrentLocation } = useDashboardSettings();
   const [deletingAccount, setDeletingAccount] = useState(false);
   const user = getCurrentUser();
-  // The sign-up name lives in the backend profile, not on the Firebase
-  // account, so load it from there.
-  const [displayName, setDisplayName] = useState<string | null>(null);
-  useEffect(() => {
-    fetchBackendUser()
-      .then(profile => setDisplayName(profile.displayName || null))
-      .catch(e => console.warn('Couldn’t load profile', e));
-  }, []);
-
-  // Name editing. Only offered once the profile has loaded — without one,
-  // PUT /api/users/me would 404.
-  const [editingName, setEditingName] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-  const [savingName, setSavingName] = useState(false);
-
-  const startEditingName = () => {
-    setNameDraft(displayName ?? '');
-    setEditingName(true);
-  };
-
-  const saveName = async () => {
-    const trimmed = nameDraft.trim();
-    if (!trimmed || trimmed === displayName) {
-      setEditingName(false);
-      return;
-    }
-    setSavingName(true);
-    try {
-      await updateBackendDisplayName(trimmed);
-      setDisplayName(trimmed);
-      setEditingName(false);
-    } catch (e) {
-      Alert.alert('Couldn’t change name', e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingName(false);
-    }
-  };
   const { locations } = useLocations();
 
   // Keep the latest context functions available to navigation and app-state
@@ -283,53 +246,7 @@ export function SettingsScreen({ navigation, route }: Props) {
       <View style={styles.section}>
         <Text style={styles.sectionLabel} accessibilityRole="header">Account</Text>
         <View style={styles.card}>
-          {editingName ? (
-            <View style={styles.row}>
-              <TextInput
-                value={nameDraft}
-                onChangeText={setNameDraft}
-                onSubmitEditing={saveName}
-                placeholder="Your name"
-                placeholderTextColor={colors.textMuted}
-                style={styles.nameInput}
-                autoFocus
-                editable={!savingName}
-                returnKeyType="done"
-                accessibilityLabel="Name"
-              />
-              <Pressable onPress={() => setEditingName(false)} disabled={savingName} style={styles.rowActionButton} accessibilityRole="button">
-                <Text style={styles.rowAction}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={saveName}
-                disabled={savingName || !nameDraft.trim()}
-                style={styles.rowActionButton}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: savingName || !nameDraft.trim(), busy: savingName }}
-              >
-                <Text style={[styles.rowAction, styles.rowActionPrimary, (savingName || !nameDraft.trim()) && styles.disabled]}>
-                  {savingName ? 'Saving…' : 'Save'}
-                </Text>
-              </Pressable>
-            </View>
-          ) : (
-            <Pressable
-              onPress={startEditingName}
-              disabled={displayName === null}
-              style={styles.row}
-              accessibilityRole="button"
-              accessibilityLabel={`Name, ${displayName || 'not set'}${displayName !== null ? ', edit' : ''}`}
-            >
-              <Text style={styles.rowLabel}>Name</Text>
-              <View style={styles.rowValueGroup}>
-                <Text style={styles.rowValue} numberOfLines={1}>
-                  {displayName || user?.displayName || '—'}
-                </Text>
-                {displayName !== null && <Text style={[styles.rowAction, styles.rowActionPrimary]}>Edit</Text>}
-              </View>
-            </Pressable>
-          )}
-          <View style={[styles.row, styles.rowDivider]}>
+          <View style={styles.row}>
             <Text style={styles.rowLabel}>Email</Text>
             <Text style={styles.rowValue} numberOfLines={1}>
               {user?.email ?? 'Unknown account'}
@@ -638,11 +555,9 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   rowLabel: { ...typography.body, color: colors.text },
   rowValue: { ...typography.body, color: colors.textMuted, flexShrink: 1 },
   rowCaption: { ...typography.caption, color: colors.textMuted },
-  rowValueGroup: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
   rowActionButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs },
   rowAction: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.textMuted },
   rowActionPrimary: { color: colors.accent },
-  nameInput: { ...typography.body, color: colors.text, flex: 1, paddingVertical: 0 },
   tabToggle: { flexDirection: 'row', backgroundColor: colors.surfaceAlt, borderRadius: radius.pill, padding: 3, gap: 2 },
   tabButton: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: radius.pill },
   tabButtonActive: { backgroundColor: colors.surface },

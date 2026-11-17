@@ -97,7 +97,6 @@ export function SideMenu({ visible, onClose, onOpenSettings }: Props) {
 
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>Signed in as</Text>
-          {!!user?.displayName && <Text style={styles.userName}>{user.displayName}</Text>}
           <Text style={styles.userEmail} numberOfLines={1}>
             {user?.email ?? 'Unknown account'}
           </Text>
@@ -147,7 +146,6 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
   appName: { ...typography.h2, fontFamily: fonts.temperature, fontSize: 20, letterSpacing: -0.3, color: colors.text },
   section: { gap: spacing.xs },
   sectionLabel: { ...typography.label, color: colors.textMuted },
-  userName: { ...typography.h2, fontSize: 17, color: colors.text },
   userEmail: { ...typography.body, color: colors.textMuted },
   menuRow: {
     flexDirection: 'row',

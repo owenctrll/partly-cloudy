@@ -12,11 +12,11 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut as firebaseSignOut,
   EmailAuthProvider,
   reauthenticateWithCredential,
   deleteUser as firebaseDeleteUser,
-  updateProfile,
 
   // Import the modular Firebase ID token function.
   getIdToken as firebaseGetIdToken,
@@ -34,7 +34,7 @@ const auth = getAuth();
 
 // Creates a new Firebase Authentication account using an email and password.
 // The email and password come from the screen that calls this function.
-export const signUp = async (email: string, password: string, displayName: string) => {
+export const signUp = async (email: string, password: string) => {
 
   // createUserWithEmailAndPassword() sends the email and password to Firebase.
   // Firebase checks the information and creates a new authentication account.
@@ -46,13 +46,6 @@ export const signUp = async (email: string, password: string, displayName: strin
     email,
     password,
   );
-
-  await updateProfile(userCredential.user, {
-    displayName: displayName.trim(),
-  });
-
-  // After creating the account, reload the user to ensure the display name is updated.
-  await userCredential.user.reload();
 
   // Return the Firebase user object to whatever part of the app
   // called signUp().
@@ -75,6 +68,21 @@ export const signIn = async (email: string, password: string) => {
 
   // Return the authenticated Firebase user.
   return userCredential.user;
+};
+
+
+// Emails a password reset link from Firebase. An address with no account
+// counts as sent too, so the screen never says which emails have accounts.
+// Emails aren't verified at sign-up, so a made-up address simply never
+// gets the link.
+export const sendPasswordReset = async (email: string) => {
+  try {
+    await sendPasswordResetEmail(auth, email);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'auth/user-not-found') {
+      throw error;
+    }
+  }
 };
 
 
@@ -125,7 +133,9 @@ export const getIdToken = async () => {
 };
 
 // Creates the authenticated user's document in the backend Firestore database.
-export const createBackendUser = async (displayName: string) => {
+// The app doesn't ask for a name, but the backend requires a username, so
+// ensureBackendUser passes the start of the email address.
+export const createBackendUser = async (username: string) => {
 
   // Get the Firebase ID token for the currently signed-in user.
   const token = await getIdToken();
@@ -149,7 +159,7 @@ export const createBackendUser = async (displayName: string) => {
 
       // The backend's UserController requires both fields.
       body: JSON.stringify({
-        username: displayName,
+        username,
         email: email,
       }),
     },
@@ -171,7 +181,7 @@ export const createBackendUser = async (displayName: string) => {
 };
 
 // Gets the signed-in user's profile from the backend Firestore database.
-// The name entered at sign-up is stored there as displayName.
+// ensureBackendUser uses it to check the profile exists.
 export const fetchBackendUser = async () => {
 
   // Get the Firebase ID token for the currently signed-in user.
@@ -213,48 +223,10 @@ export const ensureBackendUser = async () => {
       throw error;
     }
 
-    const displayName =
-      user.displayName?.trim() ||
-      user.email?.split('@')[0] ||
-      'User';
-
-    await createBackendUser(displayName);
+    await createBackendUser(user.email?.split('@')[0] || 'User');
 
     // Confirm that the profile was created successfully.
     return await fetchBackendUser();
-  }
-};
-
-// Changes the signed-in user's display name in the backend Firestore database.
-export const updateBackendDisplayName = async (displayName: string) => {
-
-  // Get the Firebase ID token for the currently signed-in user.
-  const token = await getIdToken();
-
-  // PUT /api/users/me requires the email too, so resend the
-  // address Firebase has for this account.
-  const email = auth.currentUser?.email;
-
-  const response = await fetch(
-    `${API_BASE_URL}/api/users/me`,
-    {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        username: displayName,
-        email: email,
-      }),
-    },
-  );
-
-  // If the backend rejected the change, throw its message so the
-  // screen can display the problem.
-  if (!response.ok) {
-    const responseData = await response.json().catch(() => ({}));
-    throw new Error(responseData.message || `Could not update name (${response.status}).`);
   }
 };
 

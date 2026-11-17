@@ -355,8 +355,9 @@ export function cleanInstruction(instruction: string): string {
 }
 
 /**
- * NWS section labels come in capitals ("WHAT", "ADDITIONAL DETAILS"); the
- * app shows them in sentence case like its other labels.
+ * NWS section labels come in capitals ("WHAT", "ADDITIONAL DETAILS") and
+ * short forecasts in title case ("Chance Showers And Thunderstorms"); the
+ * app shows both in sentence case like its other labels.
  */
 export function sentenceCaseLabel(label: string): string {
   const lower = label.trim().toLowerCase();
