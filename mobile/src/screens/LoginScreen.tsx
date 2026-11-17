@@ -52,7 +52,7 @@ function friendlyError(error: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-type Field = 'displayName' | 'email' | 'password';
+type Field = 'email' | 'password';
 
 export function LoginScreen() {
   // Read once, so the screen doesn't change color under someone mid-typing.
@@ -67,7 +67,6 @@ export function LoginScreen() {
   });
 
   const [mode, setMode] = useState<Mode>('signIn');
-  const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -113,8 +112,8 @@ export function LoginScreen() {
       return;
     }
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password || (isSignUp && !displayName.trim())) {
-      setError(isSignUp ? 'Enter a display name, email and password.' : 'Enter your email and password.');
+    if (!trimmedEmail || !password) {
+      setError('Enter your email and password.');
       return;
     }
 
@@ -122,7 +121,7 @@ export function LoginScreen() {
     setSubmitting(true);
     try {
       if (isSignUp) {
-        await signUp(trimmedEmail, password, displayName.trim());
+        await signUp(trimmedEmail, password);
       } else {
         await signIn(trimmedEmail, password);
       }
@@ -179,29 +178,11 @@ export function LoginScreen() {
           </View>
           )}
 
-          {/* Keyed on mode so switching tabs remounts the fields. Inserting
-              Display Name above the existing fields could leave the EMAIL
-              label at its old Sign in position on Android, drawn over the
-              Display Name box. Values live in state, so nothing typed is lost. */}
+          {/* Keyed on mode so switching views remounts the fields. Adding or
+              removing a field could leave a label at its old position on
+              Android, drawn over another box. Values live in state, so
+              nothing typed is lost. */}
           <View key={mode} style={styles.fields}>
-            {isSignUp && (
-              <View style={styles.field}>
-                <Text style={styles.label}>Display name</Text>
-                <TextInput
-                  style={[styles.input, focused === 'displayName' && styles.inputFocused]}
-                  {...focusProps('displayName')}
-                  accessibilityLabel="Display name"
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  placeholder="How you'll appear in the app"
-                  placeholderTextColor={colors.textMuted}
-                  autoCapitalize="none"
-                  autoComplete="username"
-                  textContentType="username"
-                />
-              </View>
-            )}
-
             <View style={styles.field}>
               <Text style={styles.label}>Email</Text>
               <TextInput
