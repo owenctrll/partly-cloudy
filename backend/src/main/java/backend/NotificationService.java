@@ -87,11 +87,9 @@ public class NotificationService {
             } catch (FirebaseMessagingException exception) {
                 failed++;
 
-                if (exception.getMessagingErrorCode()
-                        == MessagingErrorCode.UNREGISTERED) {
-
-                    System.out.println(
-                            "Unregistered FCM token detected");
+                if (isUnregisteredToken(exception)) {
+                    deleteDeadDevice(
+                            uid, (String) device.get("deviceId"), token);
                 } else {
                     System.err.println(
                             "FCM send failed: " + exception.getMessage());
@@ -104,6 +102,37 @@ public class NotificationService {
                 "failed", failed,
                 "totalDevices", devices.size()
         );
+    }
+
+    // true when firebase says the token will never work again,
+    // usually because the app was uninstalled or its data was cleared
+    public static boolean isUnregisteredToken(Exception exception) {
+        return exception instanceof FirebaseMessagingException messagingException
+                && messagingException.getMessagingErrorCode()
+                        == MessagingErrorCode.UNREGISTERED;
+    }
+
+    // removes a device with a dead token so later alerts stop trying it
+    // a failure here is only logged, since the next send will try again
+    public void deleteDeadDevice(String uid, String deviceId, String token) {
+
+        if (deviceId == null || deviceId.isBlank()) {
+            return;
+        }
+
+        try {
+            boolean deleted = firestoreService.deleteDeviceIfTokenMatches(
+                    uid, deviceId, token);
+
+            System.out.println(deleted
+                    ? "Deleted device with unregistered FCM token"
+                    : "Kept device, its FCM token changed since the send");
+
+        } catch (Exception exception) {
+            System.err.println(
+                    "Could not delete device with unregistered FCM token: "
+                            + exception.getMessage());
+        }
     }
 
     // sends a real nws weather alert to one registered device

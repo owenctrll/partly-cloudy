@@ -2,10 +2,12 @@ package backend.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -119,6 +121,10 @@ public class AlertProcessingService {
         // cache registered devices during this processing cycle
         Map<String, List<Map<String, Object>>> devicesByUser =
                 new HashMap<>();
+
+        // tokens firebase rejected as unregistered during this cycle,
+        // so other alerts in the same run don't try them again
+        Set<String> deadTokens = new HashSet<>();
 
         // loop through each user
         for (String uid : userIds) {
@@ -316,9 +322,11 @@ public class AlertProcessingService {
                                         (String) device.get("fcmToken");
 
                                 // skip incomplete device registrations
+                                // and devices already found dead this run
                                 if (deviceId == null || deviceId.isBlank()
                                         || fcmToken == null
-                                        || fcmToken.isBlank()) {
+                                        || fcmToken.isBlank()
+                                        || deadTokens.contains(fcmToken)) {
                                     continue;
                                 }
 
@@ -358,6 +366,14 @@ public class AlertProcessingService {
                                             alertId,
                                             deviceId,
                                             reservationId);
+
+                                    // a dead token will never work, so remove
+                                    // the device instead of retrying it forever
+                                    if (NotificationService.isUnregisteredToken(e)) {
+                                        deadTokens.add(fcmToken);
+                                        notificationService.deleteDeadDevice(
+                                                saved.uid(), deviceId, fcmToken);
+                                    }
 
                                     continue;
                                 }

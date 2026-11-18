@@ -628,4 +628,34 @@ private String getSentAlertKey(
         }).get();
     }
 
+    // deletes a device whose fcm token firebase reports as no longer registered
+    // the device is kept if the app saved a new token since the send was tried
+    // returns true if the device was deleted
+    public boolean deleteDeviceIfTokenMatches(
+            String uid,
+            String deviceId,
+            String deadToken) throws Exception {
+
+        DocumentReference reference = firestore.collection("users")
+                .document(uid)
+                .collection("devices")
+                .document(deviceId);
+
+        return firestore.runTransaction(transaction -> {
+
+            DocumentSnapshot document =
+                    transaction.get(reference).get();
+
+            if (!document.exists()
+                    || !deadToken.equals(document.getString("fcmToken"))) {
+                return false;
+            }
+
+            transaction.delete(reference);
+
+            return true;
+
+        }).get();
+    }
+
 }
