@@ -1,6 +1,7 @@
 import { getIdToken } from './auth';
 import type { ForecastConfidence, ForecastersTake, SavedLocation } from '../types';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
+import { fetchWithTimeout } from './http';
 
 // The Forecaster's Take from GET /api/ai/summary
 // (backend/.../controller/GeminiController.java). The backend makes one per
@@ -48,12 +49,18 @@ export function toForecastersTake(raw: BackendTake): ForecastersTake {
 // older backend.
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+const TAKE_TIMEOUT_MS = 60_000;
+
 /** The Forecaster's Take for a location's NWS office. Throws if there isn't a recent one. */
 export async function fetchForecastersTake(location: SavedLocation): Promise<ForecastersTake> {
   const url = `${BASE_URL}/api/ai/summary?lat=${location.latitude}&lon=${location.longitude}`;
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${await getIdToken()}` },
-  });
+  // Longer than other requests: a new take means a Gemini call, and the
+  // backend may ask Gemini again for a rewrite or after a busy answer.
+  const response = await fetchWithTimeout(
+    url,
+    { headers: { Authorization: `Bearer ${await getIdToken()}` } },
+    TAKE_TIMEOUT_MS,
+  );
   if (!response.ok) {
     throw new Error(`Forecaster’s Take request failed for ${location.city} (${response.status})`);
   }

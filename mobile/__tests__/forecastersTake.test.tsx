@@ -68,7 +68,7 @@ describe('fetchForecastersTake', () => {
     expect(take.office).toBe('Norman, OK');
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/ai/summary?lat=36.1156&lon=-97.0584'),
-      { headers: { Authorization: expect.stringMatching(/^Bearer /) } },
+      expect.objectContaining({ headers: { Authorization: expect.stringMatching(/^Bearer /) } }),
     );
   });
 

@@ -85,7 +85,7 @@ export function AddLocationScreen({ navigation, route }: Props) {
       navigation.goBack();
     } catch (e) {
       console.warn('Couldn’t add location', e);
-      Alert.alert('Couldn’t add location', 'Make sure you’re signed in and the backend is running.');
+      Alert.alert('Couldn’t add location', 'Check your connection and try again.');
       setAddingPlaceId(null);
     }
   };

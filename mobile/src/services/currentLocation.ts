@@ -2,6 +2,7 @@ import { PermissionsAndroid } from 'react-native';
 import { oneAtATime } from '../utils/permissionPrompts';
 import Geolocation from '@react-native-community/geolocation';
 import type { SavedLocation } from '../types';
+import { fetchWithTimeout } from './http';
 
 // The phone's own location, for the dashboard's current-location card.
 // Android only for now, like the rest of the app.
@@ -73,7 +74,7 @@ export async function fetchCurrentLocation(fresh = false): Promise<SavedLocation
   // NWS takes at most 4 decimal places.
   const lat = position.latitude.toFixed(4);
   const lon = position.longitude.toFixed(4);
-  const response = await fetch(`https://api.weather.gov/points/${lat},${lon}`, {
+  const response = await fetchWithTimeout(`https://api.weather.gov/points/${lat},${lon}`, {
     headers: { Accept: 'application/geo+json', 'User-Agent': 'PartlyCloudy (Android app)' },
   });
   if (response.status === 404) throw new OutsideUSError(`No NWS forecast for ${lat},${lon}`);

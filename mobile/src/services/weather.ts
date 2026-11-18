@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { cleanInstruction, parseAlertDescription, sentenceCaseLabel, splitWatchCoverage } from '../utils/alertText';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
+import { fetchWithTimeout } from './http';
 import { compareAlerts } from '../utils/alertLevel';
 
 // Live NWS data via the backend: alerts from GET /api/weather/alerts and
@@ -65,7 +66,7 @@ function toAlert(raw: BackendAlert, locationId: string, index: number): WeatherA
 /** All active alerts for a location, most urgent first (see compareAlerts). */
 export async function fetchActiveAlerts(location: SavedLocation): Promise<WeatherAlert[]> {
   const url = `${BASE_URL}/api/weather/alerts?lat=${location.latitude}&lon=${location.longitude}`;
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url);
   if (!response.ok) {
     throw new Error(`Alerts request failed for ${location.city} (${response.status})`);
   }
@@ -81,7 +82,7 @@ export async function fetchActiveAlerts(location: SavedLocation): Promise<Weathe
  */
 export async function fetchAlertHistory(location: SavedLocation): Promise<AlertHistoryEntry[]> {
   const url = `${BASE_URL}/api/weather/alerts/history?lat=${location.latitude}&lon=${location.longitude}`;
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url);
   if (!response.ok) {
     throw new Error(`Alert history request failed for ${location.city} (${response.status})`);
   }
@@ -458,7 +459,7 @@ function toLocationWeather(raw: BackendWeatherResponse, location: SavedLocation)
 /** Current conditions plus hourly and 7-day forecasts for a location. */
 export async function fetchWeather(location: SavedLocation): Promise<LocationWeather> {
   const url = `${BASE_URL}/api/weather/current?lat=${location.latitude}&lon=${location.longitude}`;
-  const response = await fetch(url);
+  const response = await fetchWithTimeout(url);
   if (!response.ok) {
     throw new Error(`Weather request failed for ${location.city} (${response.status})`);
   }

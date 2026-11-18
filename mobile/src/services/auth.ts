@@ -22,6 +22,7 @@ import {
   getIdToken as firebaseGetIdToken,
 } from '@react-native-firebase/auth';
 import { API_BASE_URL } from '../constants/api';
+import { fetchWithTimeout } from './http';
 import { stopPushOnThisDevice } from './pushNotifications';
 
 // Import the NotificationSettings type structure from the types file.
@@ -145,7 +146,7 @@ export const createBackendUser = async (username: string) => {
   const email = auth.currentUser?.email;
 
   // Send the Firebase ID token to the Spring Boot backend.
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users`,
     {
       // POST tells the backend that we want to create a user document.
@@ -188,7 +189,7 @@ export const fetchBackendUser = async () => {
   const token = await getIdToken();
 
   // GET /api/users/me finds the user from the token, not the URL.
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users/me`,
     {
       headers: { Authorization: `Bearer ${token}` },
@@ -249,7 +250,7 @@ export const deleteAccount = async (password: string) => {
   // account. If the second step fails, trying again still finishes the job,
   // because a 404 here means the profile is already gone.
   const token = await getIdToken();
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users/me`,
     {
       method: 'DELETE',
@@ -287,7 +288,7 @@ export const fetchNotificationSettings = async (): Promise<NotificationSettings>
   const token = await getIdToken();
 
   // Ask the backend for this user's saved notification settings.
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users/me/notification-settings`,
     {
       method: 'GET',
@@ -319,7 +320,7 @@ export const updateNotificationSettings = async (
   const token = await getIdToken();
 
   // Send all notification settings to the backend.
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users/me/notification-settings`,
     {
       method: 'PUT',
@@ -348,7 +349,7 @@ export const registerDeviceToken = async (
 ): Promise<void> => {
   const token = await getIdToken();
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${API_BASE_URL}/api/users/me/device-token`,
     {
       method: 'POST',

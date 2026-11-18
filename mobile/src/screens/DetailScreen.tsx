@@ -72,6 +72,19 @@ export function DetailScreen({ navigation, route }: Props) {
         return () => { cancelled = true; };
     }, [location, route.params.weather]);
 
+    const retryWeather = () => {
+        setWeatherStatus('loading');
+        fetchWeather(location)
+            .then(result => {
+                setWeather(result);
+                setWeatherStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                setWeatherStatus('failed');
+            });
+    };
+
     // The alert passed in shows right away. Then every active alert loads, so a
     // storm arriving now isn't hidden behind a longer watch.
     const [alerts, setAlerts] = useState<WeatherAlert[]>(route.params.alert ? [route.params.alert] : []);
@@ -92,6 +105,21 @@ export function DetailScreen({ navigation, route }: Props) {
     }, [location]);
     const [alert, ...otherAlerts] = alerts;
 
+    const [alertsRetrying, setAlertsRetrying] = useState(false);
+    const retryAlerts = () => {
+        setAlertsRetrying(true);
+        fetchActiveAlerts(location)
+            .then(result => {
+                setAlerts(result);
+                setAlertsFailed(false);
+            })
+            .catch(error => {
+                console.warn(error);
+                setAlertsFailed(true);
+            })
+            .finally(() => setAlertsRetrying(false));
+    };
+
     // Shown only once it loads; if it can't load, the card is left out.
     const [take, setTake] = useState<ForecastersTake | undefined>();
     useEffect(() => {
@@ -104,6 +132,37 @@ export function DetailScreen({ navigation, route }: Props) {
             .catch(console.warn);
         return () => { cancelled = true; };
     }, [location]);
+
+    const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
+    const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+
+    useEffect(() => {
+        let cancelled = false;
+        fetchAlertHistory(location)
+            .then(result => {
+                if (cancelled) return;
+                setHistory(result);
+                setHistoryStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                if (!cancelled) setHistoryStatus('failed');
+            });
+        return () => { cancelled = true; };
+    }, [location]);
+
+    const retryHistory = () => {
+        setHistoryStatus('loading');
+        fetchAlertHistory(location)
+            .then(result => {
+                setHistory(result);
+                setHistoryStatus('ready');
+            })
+            .catch(error => {
+                console.warn(error);
+                setHistoryStatus('failed');
+            });
+    };
 
     // A failed refresh keeps what's showing: the weather stays, and the alerts
     // say they couldn't be checked.
@@ -125,25 +184,10 @@ export function DetailScreen({ navigation, route }: Props) {
             });
         // Picks up a new discussion; a failed refresh keeps the take showing.
         fetchForecastersTake(location).then(setTake).catch(console.warn);
+        // History doesn't change minute to minute, so it's only fetched again
+        // if it never loaded.
+        if (historyStatus === 'failed') retryHistory();
     });
-
-    const [history, setHistory] = useState<AlertHistoryEntry[]>([]);
-    const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-
-    useEffect(() => {
-        let cancelled = false;
-        fetchAlertHistory(location)
-            .then(result => {
-                if (cancelled) return;
-                setHistory(result);
-                setHistoryStatus('ready');
-            })
-            .catch(error => {
-                console.warn(error);
-                if (!cancelled) setHistoryStatus('failed');
-            });
-        return () => { cancelled = true; };
-    }, [location]);
 
     let historyMessage = '';
     if (historyStatus === 'loading') historyMessage = 'Loading alert history…';
@@ -169,19 +213,35 @@ export function DetailScreen({ navigation, route }: Props) {
     const { colors } = useTheme(tint);
     const styles = useThemedStyles(makeStyles, tint);
 
+    // Each part of the screen loads on its own, so each one that fails gets
+    // its own retry instead of waiting minutes for the next auto refresh.
+    const tryAgainButton = (onPress: () => void, accessibilityLabel: string, busy = false) => (
+        <Pressable
+            onPress={onPress}
+            disabled={busy}
+            style={({ pressed }) => [styles.retryButton, (pressed || busy) && styles.deleteButtonPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityState={{ disabled: busy, busy }}
+        >
+            <Text style={styles.retryText}>{busy ? 'Checking…' : 'Try again'}</Text>
+        </Pressable>
+    );
+
     return (
         <SkyTintProvider tint={tint}>
         <View style={styles.screen}>
         <SkyBackdrop />
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
             <View style={styles.headerRow}>
-                <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Back to dashboard">
+                <Pressable onPress={() => navigation.goBack()} style={styles.backButton} hitSlop={4} accessibilityRole="button" accessibilityLabel="Back to dashboard">
                     <Chevron direction="left" color={colors.text} />
                 </Pressable>
                 {!isCurrentLocation && (
                     <Pressable
                         onPress={() => toggleFavorite(location.id)}
                         style={({ pressed }) => [styles.backButton, pressed && styles.deleteButtonPressed]}
+                        hitSlop={4}
                         accessibilityRole="button"
                         accessibilityState={{ selected: favorite }}
                         accessibilityLabel={favorite ? `Remove ${location.city} from favorites` : `Add ${location.city} to favorites`}
@@ -216,6 +276,7 @@ export function DetailScreen({ navigation, route }: Props) {
                             <Text style={styles.tempText}>--</Text>
                             <Text style={styles.heroForecastText}>{weatherMessage}</Text>
                         </View>
+                        {weatherStatus === 'failed' && tryAgainButton(retryWeather, 'Try loading the weather again')}
                     </View>
                 </>
             )}
@@ -230,9 +291,12 @@ export function DetailScreen({ navigation, route }: Props) {
             )}
             {/* Never let a failed check read as "no alerts". */}
             {alertsFailed && (
-                <Text style={styles.mutedSmall} accessibilityRole="alert">
-                    {alert ? 'Couldn’t check for other alerts.' : 'Couldn’t check for active alerts.'}
-                </Text>
+                <View style={styles.retryRow}>
+                    <Text style={styles.retryMessage} accessibilityRole="alert">
+                        {alert ? 'Couldn’t check for other alerts.' : 'Couldn’t check for active alerts.'}
+                    </Text>
+                    {tryAgainButton(retryAlerts, 'Check for alerts again', alertsRetrying)}
+                </View>
             )}
 
             {/* High on the screen but folded, so it doesn't push the rest down. */}
@@ -282,7 +346,12 @@ export function DetailScreen({ navigation, route }: Props) {
                     <Text style={styles.sectionLabel} accessibilityRole="header">Past alerts</Text>
                     <Text style={styles.mutedSmall}>Last 7 days</Text>
                 </View>
-                {historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
+                {historyStatus === 'failed' ? (
+                    <View style={styles.retryRow}>
+                        <Text style={styles.retryMessage}>{historyMessage}</Text>
+                        {tryAgainButton(retryHistory, 'Try loading past alerts again')}
+                    </View>
+                ) : historyMessage !== '' && <Text style={styles.mutedSmall}>{historyMessage}</Text>}
                 {history.length > 0 && <PastAlertsList history={history} />}
             </View>
 
@@ -356,5 +425,14 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         paddingVertical: spacing.sm + 4, alignItems: 'center',
     },
     deleteButtonPressed: { opacity: 0.7 },
+    // The message wraps beside the button rather than pushing it off screen.
+    retryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    retryMessage: { ...typography.bodySmall, color: colors.textMuted, flex: 1 },
+    retryButton: {
+        minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start',
+        paddingHorizontal: spacing.md, borderRadius: radius.md,
+        borderWidth: 1.5, borderColor: colors.text,
+    },
+    retryText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.text },
     deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
 });

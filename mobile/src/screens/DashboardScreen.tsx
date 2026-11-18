@@ -245,13 +245,25 @@ export function DashboardScreen() {
 
   // Alert failures show in the Alerts now panel instead, where they can't be
   // mistaken for "no alerts".
-  const errorMessages = [
-    locationsFailed && 'Couldn’t load your saved locations. Pull down to retry.',
-    weatherFailedCount > 0 &&
-      (weatherFailedCount === locations.length
-        ? 'Couldn’t load weather. Pull down to retry.'
-        : `Couldn’t load weather for ${weatherFailedCount} location${weatherFailedCount === 1 ? '' : 's'}. Pull down to retry.`),
-  ].filter((message): message is string => Boolean(message));
+  // Offline, everything fails at once, so that's one line instead of one per
+  // request. Cards keep what they last had, so a failed reload is a refresh
+  // problem, not a missing list.
+  const allWeatherFailed = weatherFailedCount > 0 && weatherFailedCount === locations.length;
+  const tryAgain = 'Pull down to try again.';
+  const errorMessages = (
+    locationsFailed && allWeatherFailed
+      ? [`Couldn’t refresh your locations or their weather. ${tryAgain}`]
+      : [
+          locationsFailed &&
+            (locations.length > 0
+              ? `Couldn’t refresh your saved locations. ${tryAgain}`
+              : `Couldn’t load your saved locations. ${tryAgain}`),
+          weatherFailedCount > 0 &&
+            (allWeatherFailed
+              ? `Couldn’t get the latest weather. ${tryAgain}`
+              : `Couldn’t get the latest weather for ${weatherFailedCount} location${weatherFailedCount === 1 ? '' : 's'}. ${tryAgain}`),
+        ]
+  ).filter((message): message is string => Boolean(message));
 
   return (
     <SkyTintProvider tint={tint}>

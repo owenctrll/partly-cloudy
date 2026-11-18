@@ -1,6 +1,7 @@
 import { getIdToken } from './auth';
 import type { SavedLocation } from '../types';
 import { API_BASE_URL as BASE_URL } from '../constants/api';
+import { fetchWithTimeout } from './http';
 
 // Saved-location calls to the backend (backend/.../LocationController.java),
 // plus city search (backend/.../controller/LocationIQController.java).
@@ -35,7 +36,7 @@ export interface LocationSearchResult {
 
 /** Up to 5 US cities matching the query. Throws if the request fails. */
 export async function searchLocations(query: string): Promise<LocationSearchResult[]> {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${BASE_URL}/api/locations/search?query=${encodeURIComponent(query)}`,
     {
       headers: await authHeaders(),
@@ -54,7 +55,7 @@ export async function searchLocations(query: string): Promise<LocationSearchResu
  * returns it in the app's shape. Throws if not signed in or the POST fails.
  */
 export async function addLocation(result: LocationSearchResult): Promise<SavedLocation> {
-  const response = await fetch(`${BASE_URL}/api/locations`, {
+  const response = await fetchWithTimeout(`${BASE_URL}/api/locations`, {
     method: 'POST',
     headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -81,7 +82,7 @@ export async function addLocation(result: LocationSearchResult): Promise<SavedLo
 
 /** The signed-in user's saved locations. Throws if not signed in or the request fails. */
 export async function fetchLocations(): Promise<SavedLocation[]> {
-  const response = await fetch(`${BASE_URL}/api/locations`, { headers: await authHeaders() });
+  const response = await fetchWithTimeout(`${BASE_URL}/api/locations`, { headers: await authHeaders() });
   if (!response.ok) {
     throw new Error(`GET /api/locations failed (${response.status})`);
   }
@@ -103,7 +104,7 @@ export async function fetchLocations(): Promise<SavedLocation[]> {
  * it's already gone.
  */
 export async function deleteLocation(locationId: string): Promise<void> {
-  const response = await fetch(`${BASE_URL}/api/locations/${encodeURIComponent(locationId)}`, {
+  const response = await fetchWithTimeout(`${BASE_URL}/api/locations/${encodeURIComponent(locationId)}`, {
     method: 'DELETE',
     headers: await authHeaders(),
   });
