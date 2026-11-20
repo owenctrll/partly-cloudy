@@ -292,6 +292,52 @@ describe('opening a tapped notification', () => {
     ]);
   });
 
+  test('says the alert ended when a late notification’s alert is gone', async () => {
+    (fetchTopAlerts as jest.Mock).mockResolvedValue({ alerts: {}, allAlerts: {}, failedCount: 0 });
+    await mount();
+    await openFromBackground({
+      locationId: 'stillwater',
+      alertId: 'old-warning',
+      event: 'Severe Thunderstorm Warning',
+      ends: '2026-11-19T17:45:00Z',
+    });
+
+    expect(pushed()).toEqual([
+      {
+        name: 'LocationDetail',
+        params: {
+          location: stillwater,
+          alert: undefined,
+          endedAlert: { event: 'Severe Thunderstorm Warning', ends: '2026-11-19T17:45:00Z' },
+        },
+      },
+    ]);
+  });
+
+  test('reads the alert from the title of a message sent before event and ends were added', async () => {
+    (fetchTopAlerts as jest.Mock).mockResolvedValue({ alerts: {}, allAlerts: {}, failedCount: 0 });
+    await mount();
+    const opened = (onNotificationOpenedApp as jest.Mock).mock.calls[0][1];
+    await ReactTestRenderer.act(async () =>
+      opened({
+        notification: { title: 'Severe Thunderstorm Warning - Los Angeles' },
+        data: { locationId: 'stillwater', alertId: 'old-warning' },
+      }),
+    );
+    await flush();
+
+    expect(pushed()[0].params.endedAlert).toEqual({ event: 'Severe Thunderstorm Warning', ends: undefined });
+  });
+
+  test('an alert NWS reissued under a new id still counts as active', async () => {
+    await mount();
+    await openFromBackground({ locationId: 'stillwater', alertId: 'first-version', event: 'Tornado Warning' });
+
+    expect(pushed()).toEqual([
+      { name: 'LocationDetail', params: { location: stillwater, alert: warning } },
+    ]);
+  });
+
   test('ignores a notification that doesn’t name a location', async () => {
     await mount();
     await openFromBackground({});
@@ -328,6 +374,26 @@ describe('a notification while the app is open', () => {
     await ReactTestRenderer.act(async () => buttons[1].onPress());
     await flush();
     expect(navigation.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test('doesn’t show one whose alert has already ended', async () => {
+    await mount();
+    await receive({
+      notification: { title: 'Severe Thunderstorm Warning - Los Angeles' },
+      data: { locationId: 'stillwater', alertId: 'old', ends: '2000-01-01T00:00:00Z' },
+    });
+
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  test('shows one whose alert is still going', async () => {
+    await mount();
+    await receive({
+      notification: { title: 'Tornado Warning - Stillwater' },
+      data: { locationId: 'stillwater', alertId: 'new', ends: '2999-01-01T00:00:00Z' },
+    });
+
+    expect(alert).toHaveBeenCalledTimes(1);
   });
 
   test('has no View button without a location', async () => {

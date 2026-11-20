@@ -15,7 +15,15 @@ export type RootStackParamList = {
     // alert/weather: the location's top live alert and weather, passed from
     // the dashboard so the detail screen doesn't refetch them.
     // isCurrentLocation: the phone's location, which isn't saved, so it can't be removed.
-    LocationDetail: { location: SavedLocation; alert?: WeatherAlert; weather?: LocationWeather; isCurrentLocation?: boolean };
+    // endedAlert: a tapped notification's alert that is no longer active
+    // (it arrived late), so the screen can say it ended.
+    LocationDetail: {
+        location: SavedLocation;
+        alert?: WeatherAlert;
+        weather?: LocationWeather;
+        isCurrentLocation?: boolean;
+        endedAlert?: { event?: string; ends?: string };
+    };
     // tint: the dashboard's sky tint, so these screens keep the same colors.
     Settings: { tint?: ScreenTint } | undefined;
     AddLocation: { tint?: ScreenTint } | undefined;

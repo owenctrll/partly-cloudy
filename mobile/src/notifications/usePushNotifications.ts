@@ -14,21 +14,23 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { registerDeviceToken } from '../services/auth';
 import { askForNotificationsOnce, getDeviceId, getPushToken } from '../services/pushNotifications';
 import { fetchTopAlerts } from '../services/weather';
+import { alertHasEnded, isPastEnd, readAlertNotification, type AlertNotification } from './alertNotification';
 
 // Everything push notifications need while someone is signed in. It's used
 // inside LocationsProvider, which restarts for each account, so this stops when
 // they sign out and starts over for the next person.
 //
 // A notification names its location in its data as `locationId`, the same id
-// as the location's id in Firestore.
+// as the location's id in Firestore, and its alert (see alertNotification.ts).
 
 // Registering can fail at first for a good reason: right after sign-up, the
 // profile it attaches to is still being created. A later launch tries again too.
 const RETRY_DELAYS_MS = [3000, 10000, 30000];
 
-const locationIdOf = (message: RemoteMessage | null): string | null => {
-  const id = message?.data?.locationId;
-  return typeof id === 'string' ? id : null;
+// Only notifications that name a location open anything.
+const toOpen = (message: RemoteMessage | null): AlertNotification | null => {
+  const notification = readAlertNotification(message);
+  return notification?.locationId ? notification : null;
 };
 
 export function usePushNotifications(
@@ -38,7 +40,7 @@ export function usePushNotifications(
   const { locations, loading } = useLocations();
   // A tapped notification can arrive before the saved locations or the
   // navigator are ready, so it waits here until they are.
-  const [locationIdToOpen, setLocationIdToOpen] = useState<string | null>(null);
+  const [notificationToOpen, setNotificationToOpen] = useState<AlertNotification | null>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -82,22 +84,26 @@ export function usePushNotifications(
 
     // Android doesn't show notifications while the app is open, and an alert
     // shouldn't be missed just because someone is looking at the app.
+    // One that arrives after its alert ended (the phone was off) isn't news,
+    // so it isn't shown at all.
     const stopForeground = onMessage(messaging, async message => {
-      const locationId = locationIdOf(message);
+      const notification = readAlertNotification(message);
+      if (notification && isPastEnd(notification)) return;
+      const target = toOpen(message);
       Alert.alert(message.notification?.title ?? 'Weather alert', message.notification?.body, [
-        { text: locationId ? 'Close' : 'OK', style: 'cancel' },
-        ...(locationId ? [{ text: 'View', onPress: () => setLocationIdToOpen(locationId) }] : []),
+        { text: target ? 'Close' : 'OK', style: 'cancel' },
+        ...(target ? [{ text: 'View', onPress: () => setNotificationToOpen(target) }] : []),
       ]);
     });
 
     // Tapped while the app was in the background.
-    const stopOpened = onNotificationOpenedApp(messaging, message => setLocationIdToOpen(locationIdOf(message)));
+    const stopOpened = onNotificationOpenedApp(messaging, message => setNotificationToOpen(toOpen(message)));
 
     // Tapped while the app was closed, which is what launched it.
     getInitialNotification(messaging)
       .then(message => {
-        const locationId = locationIdOf(message);
-        if (locationId) setLocationIdToOpen(locationId);
+        const target = toOpen(message);
+        if (target) setNotificationToOpen(target);
       })
       .catch(e => console.warn('Couldn’t read the notification that opened the app', e));
 
@@ -108,15 +114,16 @@ export function usePushNotifications(
   }, []);
 
   useEffect(() => {
-    if (!locationIdToOpen || loading || !navigationReady) return;
-    setLocationIdToOpen(null);
+    if (!notificationToOpen || loading || !navigationReady) return;
+    const notification = notificationToOpen;
+    setNotificationToOpen(null);
 
     const openDashboard = () => {
       if (navigation.isReady()) navigation.navigate('Dashboard');
     };
 
     // The location may have been removed since the alert was sent.
-    const location = locations.find(loc => loc.id === locationIdToOpen);
+    const location = locations.find(loc => loc.id === notification.locationId);
     if (!location) {
       openDashboard();
       return;
@@ -124,15 +131,24 @@ export function usePushNotifications(
 
     // The detail screen only shows an alert it's given. Without one it would
     // look like an all clear, so if the check fails, go to the dashboard, which
-    // says it couldn't check. If the alert has simply ended, opening the location
-    // without one is correct.
-    fetchTopAlerts([location]).then(({ alerts, failedCount }) => {
+    // says it couldn't check. If the alert has ended, the location opens saying
+    // so, instead of an empty screen that leaves the notification unexplained.
+    fetchTopAlerts([location]).then(({ alerts, allAlerts, failedCount }) => {
       if (failedCount > 0) openDashboard();
       else if (navigation.isReady()) {
+        const top = alerts[location.id];
+        const active = allAlerts?.[location.id] ?? (top ? [top] : []);
+        const ended = alertHasEnded(notification, active);
         // Pushed, because the detail screen keeps the weather it first loaded
         // and could already be open on another location.
-        navigation.dispatch(StackActions.push('LocationDetail', { location, alert: alerts[location.id] }));
+        navigation.dispatch(
+          StackActions.push('LocationDetail', {
+            location,
+            alert: top,
+            ...(ended ? { endedAlert: { event: notification.event, ends: notification.ends } } : {}),
+          }),
+        );
       }
     });
-  }, [locationIdToOpen, loading, navigationReady, locations, navigation]);
+  }, [notificationToOpen, loading, navigationReady, locations, navigation]);
 }

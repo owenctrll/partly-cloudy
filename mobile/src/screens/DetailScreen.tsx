@@ -16,6 +16,7 @@ import { WeatherIcon } from '../components/WeatherIcon';
 import { SkyTintProvider, useClaimScreenTint, useTheme, useThemedStyles } from '../theme/ThemeContext';
 import { SkyBackdrop } from '../components/SkyBackdrop';
 import { alertLevel } from '../utils/alertLevel';
+import { describeWhen, hasTime } from '../utils/alertTime';
 import { tintForCondition } from '../utils/skyTint';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { fetchActiveAlerts, fetchAlertHistory, fetchWeather } from '../services/weather';
@@ -46,7 +47,7 @@ const formatObservedAgo = (iso: string) => {
 };
 
 export function DetailScreen({ navigation, route }: Props) {
-    const { location, isCurrentLocation } = route.params;
+    const { location, isCurrentLocation, endedAlert } = route.params;
     const { remove: removeLocation } = useLocations();
     const { isFavorite, toggleFavorite } = useNotificationSettings();
     const favorite = isFavorite(location.id);
@@ -104,6 +105,18 @@ export function DetailScreen({ navigation, route }: Props) {
         return () => { cancelled = true; };
     }, [location]);
     const [alert, ...otherAlerts] = alerts;
+
+    // Opened from a notification whose alert is over. Said plainly, so the
+    // screen doesn't look like the notification was a mistake. Hidden if the
+    // same kind of alert turns out to be active (NWS reissued it).
+    const showEnded = endedAlert !== undefined
+        && !alerts.some(active => endedAlert.event !== undefined && active.headline === endedAlert.event);
+    const endedWhen = endedAlert?.ends && hasTime(endedAlert.ends) ? describeWhen(endedAlert.ends) : undefined;
+    const endedMessage = [
+        // "at 9:45 AM", "yesterday at 9:45 AM", "Nov 12 at 9:45 AM"
+        endedWhen ? `It ended ${/^\d/.test(endedWhen) ? 'at ' : ''}${endedWhen.replace(/,? (\d{1,2}:\d{2})/, ' at $1')}.` : '',
+        alertsFailed ? '' : alert ? `Other alerts for ${location.city} are below.` : `No alerts are in effect for ${location.city} right now.`,
+    ].filter(Boolean).join(' ');
 
     const [alertsRetrying, setAlertsRetrying] = useState(false);
     const retryAlerts = () => {
@@ -281,6 +294,15 @@ export function DetailScreen({ navigation, route }: Props) {
                 </>
             )}
 
+            {showEnded && (
+                <View style={styles.endedCard} accessible>
+                    <Text style={styles.endedTitle}>
+                        {endedAlert?.event ? `${endedAlert.event} has ended` : 'This alert has ended'}
+                    </Text>
+                    {endedMessage !== '' && <Text style={styles.endedText}>{endedMessage}</Text>}
+                </View>
+            )}
+
             {/* The alert comes first: it's what this app is for. */}
             {alert && (
                 <AlertDetailCard
@@ -434,5 +456,11 @@ const makeStyles = (colors: ThemeColors) => StyleSheet.create({
         borderWidth: 1.5, borderColor: colors.text,
     },
     retryText: { ...typography.bodySmall, fontFamily: fonts.semiBold, color: colors.text },
+    endedCard: {
+        backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+        borderRadius: radius.md, padding: spacing.md, gap: spacing.xs,
+    },
+    endedTitle: { ...typography.body, fontFamily: fonts.semiBold, color: colors.text },
+    endedText: { ...typography.bodySmall, color: colors.textMuted },
     deleteButtonText: { ...typography.body, fontFamily: fonts.semiBold, color: colors.severity.extreme },
 });
