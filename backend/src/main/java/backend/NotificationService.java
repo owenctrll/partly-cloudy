@@ -13,6 +13,10 @@ import org.springframework.stereotype.Service;
 
 import backend.model.WeatherAlert;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
@@ -104,12 +108,65 @@ public class NotificationService {
         );
     }
 
-    // true when firebase says the token will never work again,
-    // usually because the app was uninstalled or its data was cleared
+    // how long firebase keeps an alert for a phone that is off or offline
+    // when nws gives no end time; warnings always have one
+    static final Duration DEFAULT_TIME_TO_LIVE = Duration.ofHours(6);
+
+    // true when firebase says the token will never work again: unregistered
+    // (the app was uninstalled or its data was cleared) or not a token at
+    // all. INVALID_ARGUMENT also covers problems with the message itself,
+    // so only the invalid token message counts, never the code alone,
+    // or one bad message would delete every device
     public static boolean isUnregisteredToken(Exception exception) {
-        return exception instanceof FirebaseMessagingException messagingException
-                && messagingException.getMessagingErrorCode()
-                        == MessagingErrorCode.UNREGISTERED;
+        if (!(exception instanceof FirebaseMessagingException messagingException)) {
+            return false;
+        }
+
+        MessagingErrorCode code = messagingException.getMessagingErrorCode();
+        if (code == MessagingErrorCode.UNREGISTERED) {
+            return true;
+        }
+
+        String message = messagingException.getMessage();
+        return code == MessagingErrorCode.INVALID_ARGUMENT
+                && message != null
+                && message.contains("not a valid FCM registration token");
+    }
+
+    // when the alert stops being in effect: its "ends" time, or "expires"
+    // when nws gives no end. null when neither can be read
+    public static Instant endOf(WeatherAlert alert) {
+        String end = alert.getEnds() != null ? alert.getEnds() : alert.getExpires();
+
+        if (end == null || end.isBlank()) {
+            return null;
+        }
+
+        try {
+            return OffsetDateTime.parse(end).toInstant();
+        } catch (DateTimeParseException exception) {
+            return null;
+        }
+    }
+
+    // true once the alert is over, so it is not worth sending at all
+    public static boolean hasEnded(WeatherAlert alert, Instant now) {
+        Instant end = endOf(alert);
+        return end != null && !end.isAfter(now);
+    }
+
+    // how long firebase may hold the alert for a phone that is off or out
+    // of signal. Without this firebase keeps it for four weeks, and a
+    // warning that ended yesterday arrives looking like a new one
+    public static Duration timeToLive(WeatherAlert alert, Instant now) {
+        Instant end = endOf(alert);
+
+        if (end == null) {
+            return DEFAULT_TIME_TO_LIVE;
+        }
+
+        Duration left = Duration.between(now, end);
+        return left.isNegative() ? Duration.ZERO : left;
     }
 
     // removes a device with a dead token so later alerts stop trying it
@@ -171,8 +228,10 @@ public class NotificationService {
             body = "Open Partly Cloudy to view the weather alert.";
         }
 
+        Instant end = endOf(alert);
+
         // build the fcm message using the existing android configuration
-        Message message = Message.builder()
+        Message.Builder builder = Message.builder()
                 .setToken(fcmToken)
                 .setNotification(
                         Notification.builder()
@@ -186,17 +245,28 @@ public class NotificationService {
                 // include the nws alert id for identifying the alert
                 .putData("alertId", alertId)
 
+                // the event name, so the app can say which alert ended
+                .putData("event", event)
+
                 .setAndroidConfig(
                         AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
+                                // never deliver it after the alert is over
+                                .setTtl(timeToLive(alert, Instant.now()).toMillis())
                                 .setNotification(
                                         AndroidNotification.builder()
                                                 .setChannelId("weather_alerts")
                                                 .build()
                                 )
                                 .build()
-                )
-                .build();
+                );
+
+        // when the alert ends, so the app can tell if it is already over
+        if (end != null) {
+            builder.putData("ends", end.toString());
+        }
+
+        Message message = builder.build();
 
         // send the notification through firebase
         // exceptions are handled by the alert processor

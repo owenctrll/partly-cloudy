@@ -1,5 +1,6 @@
 package backend.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -287,6 +288,16 @@ public class AlertProcessingService {
                                     "Eligible notification: "
                                             + alert.getEvent()
                                             + " for " + saved.cityName());
+                            continue;
+                        }
+
+                        // nws can still list an alert for a few minutes
+                        // after it ends; sending it then would announce a
+                        // warning that is already over
+                        if (NotificationService.hasEnded(alert, Instant.now())) {
+                            System.out.println(
+                                    "Skipping ended alert: "
+                                            + alert.getEvent());
                             continue;
                         }
 
