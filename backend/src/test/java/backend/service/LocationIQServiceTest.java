@@ -96,6 +96,34 @@ class LocationIQServiceTest {
     }
 
     @Test
+    void sameTownTwice_isReturnedOnce() {
+        respondWith("""
+                [{"place_id":"10","display_name":"Taunton, Bristol County, Massachusetts, USA",
+                  "lat":"41.9001","lon":"-71.0898","address":{"city":"Taunton","state":"Massachusetts"}},
+                 {"place_id":"11","display_name":"Taunton, Lyon County, Minnesota, USA",
+                  "lat":"44.5958","lon":"-96.0640","address":{"city":"Taunton","state":"Minnesota"}},
+                 {"place_id":"12","display_name":"Taunton, Bristol County, Massachusetts, USA",
+                  "lat":"41.8996","lon":"-71.0912","address":{"city":"Taunton","state":"Massachusetts"}}]
+                """);
+
+        List<LocationIQResult> results = service.searchLocations("Taunton");
+
+        assertEquals(List.of("10", "11"), results.stream().map(LocationIQResult::getPlaceId).toList());
+    }
+
+    @Test
+    void sameNameFarApartInOneState_isKept() {
+        respondWith("""
+                [{"place_id":"20","display_name":"Springfield, Sangamon County, Illinois, USA",
+                  "lat":"39.80","lon":"-89.65","address":{"city":"Springfield","state":"Illinois"}},
+                 {"place_id":"21","display_name":"Springfield, Union County, Illinois, USA",
+                  "lat":"37.40","lon":"-89.20","address":{"city":"Springfield","state":"Illinois"}}]
+                """);
+
+        assertEquals(2, service.searchLocations("Springfield").size());
+    }
+
+    @Test
     void notFound_isEmptyResult() {
         server.expect(ExpectedCount.once(), requestTo(org.hamcrest.Matchers.anything()))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));

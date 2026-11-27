@@ -174,11 +174,30 @@ public class LocationIQService {
         List<LocationIQResult> locations = new ArrayList<>();
         for (JsonNode result : results) {
             LocationIQResult location = toLocation(result);
-            if (location != null) {
+            if (location != null && !isDuplicate(location, locations)) {
                 locations.add(location);
             }
         }
         return locations;
+    }
+
+    // LocationIQ sometimes returns one town twice (e.g. its center and its
+    // boundary), which showed up as two identical "Taunton, MA" rows. Two
+    // results are the same place when they have the same city and state
+    // and sit within about 15 km of each other; same-named towns farther
+    // apart in one state are kept.
+    private static final double SAME_PLACE_DEGREES = 0.15;
+
+    private static boolean isDuplicate(LocationIQResult location, List<LocationIQResult> kept) {
+        for (LocationIQResult other : kept) {
+            if (other.getCity().equalsIgnoreCase(location.getCity())
+                    && other.getState().equals(location.getState())
+                    && Math.abs(other.getLatitude() - location.getLatitude()) < SAME_PLACE_DEGREES
+                    && Math.abs(other.getLongitude() - location.getLongitude()) < SAME_PLACE_DEGREES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // One LocationIQ result as a LocationIQResult, or null when it can't be
