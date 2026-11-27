@@ -184,6 +184,32 @@ class GeminiServiceTest {
     }
 
     @Test
+    void bannedWords_catchesZoneCodes() {
+        // Gemini's headline for Norman on Nov 27, 2026.
+        GeminiSummary summary = summaryWith(
+                "High Wind Watch from Saturday evening through late Saturday night for "
+                        + "OKZ004-005-009-010-014>016-021>023-033>038",
+                "Sunday: A Wind Advisory covers TXZ083>090 until 8 AM.");
+
+        assertEquals(List.of("txz083", "okz004"), GeminiService.bannedWords(summary));
+    }
+
+    @Test
+    void cleanDiscussion_dropsAlertSectionsThatListZones() throws IOException {
+        String withAlerts = fixture("oun.txt").replace("OK...None.\nTX...None.",
+                "OK...High Wind Watch from Saturday evening through late Saturday\n"
+                        + "     night for OKZ004-005-009-010-014>016-021>023-033>038.\n\n"
+                        + "TX...Wind Advisory from 9 PM Saturday to 8 AM CST Sunday for\n"
+                        + "     TXZ083>090.");
+        String cleaned = GeminiService.cleanDiscussion(withAlerts);
+
+        assertFalse(cleaned.contains("WATCHES/WARNINGS/ADVISORIES"), cleaned);
+        assertFalse(cleaned.contains("OKZ004"));
+        assertFalse(cleaned.contains("TXZ083"));
+        assertTrue(cleaned.contains(".LONG TERM..."), "the rest of the discussion stays");
+    }
+
+    @Test
     void longKeyPoints_flagsOnlyPointsOverTheLimit() {
         String longPoint = "Monday: " + "word ".repeat(GeminiService.MAX_KEY_POINT_WORDS).trim();
         GeminiSummary summary = summaryWith("Rain Monday", "Sunday: Dry and mild.", longPoint);

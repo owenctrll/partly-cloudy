@@ -226,7 +226,10 @@ public class GeminiService {
                     + "|boundary layer|vorticity|guidance|medium[- ]range|the period"
                     + "|(low|high) pressure)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\b(troughs?|ridges?)\\b"),
-            Pattern.compile("\\bCAPE\\b"));
+            Pattern.compile("\\bCAPE\\b"),
+            // NWS zone codes like OKZ004, copied from a watch or warning's
+            // list of zones. They mean nothing to readers.
+            Pattern.compile("\\b[A-Z]{2}[CZ]\\d{3}\\b"));
 
     /** Banned words in the summary's text, lower-cased, in the order found. */
     static List<String> bannedWords(GeminiSummary summary) {
@@ -288,6 +291,12 @@ public class GeminiService {
     // deciding what their day looks like.
     private static final Pattern SKIPPED_SECTION = Pattern.compile(
             "^\\.?(AVIATION|MARINE|PRELIMINARY POINT TEMPS|TAF)", Pattern.CASE_INSENSITIVE);
+    // ".OUN WATCHES/WARNINGS/ADVISORIES...": the office's active alerts as
+    // lists of zone codes, e.g. "High Wind Watch ... for OKZ004-005-009".
+    // The app already shows those alerts, and Gemini copied the codes into
+    // its headline, so the section is dropped when it lists any.
+    private static final Pattern ALERTS_SECTION = Pattern.compile(
+            "^\\.?([A-Z]{3,4} )?WATCHES/WARNINGS/ADVISORIES", Pattern.CASE_INSENSITIVE);
     // "Issued at 205 AM CST Mon Nov 9 2026" / "Updated at ..."
     private static final Pattern ISSUED_LINE = Pattern.compile(
             "^(Issued|Updated) at .*$", Pattern.CASE_INSENSITIVE);
@@ -326,6 +335,9 @@ public class GeminiService {
         for (String section : text.split("(?m)^&&\\s*$")) {
             String trimmed = section.strip();
             if (trimmed.isEmpty() || SKIPPED_SECTION.matcher(trimmed).find()) {
+                continue;
+            }
+            if (ALERTS_SECTION.matcher(trimmed).find() && ZONE_CODE.matcher(trimmed).find()) {
                 continue;
             }
 
