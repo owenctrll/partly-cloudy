@@ -66,6 +66,16 @@ public class AlertProcessingService {
         }
     }
 
+    // true unless "Favorited locations only" is on and this location isn't
+    // a favorite; a missing setting counts as off, like in the app
+    static boolean favoritesAllow(Map<String, Object> settings, String locationId) {
+        if (!Boolean.TRUE.equals(settings.get("favoritesOnly"))) {
+            return true;
+        }
+        return settings.get("favorites") instanceof List<?> favorites
+                && favorites.contains(locationId);
+    }
+
     // checks all saved locations without sending notifications
     public void checkAllSavedLocations() {
 
@@ -178,6 +188,12 @@ public class AlertProcessingService {
                     if (locationSettings instanceof Map<?, ?> preferences
                             && Boolean.FALSE.equals(
                                     preferences.get(locationId))) {
+                        continue;
+                    }
+
+                    // with "Favorited locations only" on, skip locations
+                    // the user hasn't starred
+                    if (!favoritesAllow(settings, locationId)) {
                         continue;
                     }
 
