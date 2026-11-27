@@ -433,23 +433,13 @@ export function SettingsScreen({ navigation, route }: Props) {
               </Pressable>
             </View>
           )}
-          <View style={[styles.row, styles.rowDivider]}>
-            <View style={[styles.rowText, dim]}>
-              <Text style={styles.rowLabel}>Email</Text>
-              {!!user?.email && <Text style={styles.rowCaption} numberOfLines={1}>{user.email}</Text>}
-            </View>
-            <Switch
-              value={settings.channels.email}
-              onValueChange={on => setChannel('email', on)}
-              disabled={notificationsOff}
-              accessibilityLabel="Email notifications"
-              {...choiceSwitchColors}
-            />
-          </View>
         </View>
-        {!settings.channels.push && !settings.channels.email && (
+        {/* Push is the only way alerts are sent. The backend never sent email,
+            so there's no Email switch; channels.email stays in the settings it
+            stores. */}
+        {!settings.channels.push && (
           <Text style={[styles.sectionCaption, styles.warningCaption, dim]}>
-            Turn on at least one to receive alerts.
+            Turn this on to receive alerts.
           </Text>
         )}
       </View>
