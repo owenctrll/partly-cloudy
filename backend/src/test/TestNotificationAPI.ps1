@@ -153,6 +153,8 @@ try {
             notifyFor = $newLevel
             channels = @{ push = $true; email = $false }
             locations = @{}
+            favorites = @()
+            favoritesOnly = $false
         } | ConvertTo-Json -Depth 10
         # Mark for restoration before sending, in case a request succeeds but
         # the response is interrupted.
@@ -176,6 +178,8 @@ try {
             notifyFor = 'banana'
             channels = @{ push = $true; email = $false }
             locations = @{}
+            favorites = @()
+            favoritesOnly = $false
         } | ConvertTo-Json -Depth 10
         $invalid = Send-Request PUT $path $headers $invalidBody
         Record-Test 'PUT invalid alert test' ($invalid.Status -eq 400) `
