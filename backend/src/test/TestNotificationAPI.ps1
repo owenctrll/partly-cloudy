@@ -148,11 +148,13 @@ try {
 
         $newLevel = if ($initialData.notifyFor -eq 'aware') { 'prepare' } else { 'aware' }
 
-        $updatedBody = @{
-            enabled = $true
-            notifyFor = $newLevel
-            channels = @{ push = $true; email = $false }
-            locations = @{}
+    $updatedBody = @{
+        enabled = $true
+        notifyFor = $newLevel
+        channels = @{ push = $true; email = $false }
+        locations = @{}
+        favorites = @()
+        favoritesOnly = $false
         } | ConvertTo-Json -Depth 10
         # Mark for restoration before sending, in case a request succeeds but
         # the response is interrupted.
@@ -166,8 +168,13 @@ try {
         $afterPut = Send-Request GET $path $headers
         $saved = Get-JsonObject $afterPut.Body
         $savedValid = ($afterPut.Status -eq 200 -and $null -ne $saved -and
-            $saved.notifyFor -eq $newLevel -and $saved.enabled -eq $true -and
-            $saved.channels.push -eq $true -and $saved.channels.email -eq $false)
+        $saved.notifyFor -eq $newLevel -and
+        $saved.enabled -eq $true -and
+        $saved.channels.push -eq $true -and
+        $saved.channels.email -eq $false -and
+        $saved.favoritesOnly -eq $false -and
+        $null -ne $saved.favorites -and
+        @($saved.favorites).Count -eq 0)
         Record-Test 'GET confirms updated settings' $savedValid `
             "HTTP $($afterPut.Status), expected notifyFor=$newLevel"
 
@@ -176,6 +183,8 @@ try {
             notifyFor = 'banana'
             channels = @{ push = $true; email = $false }
             locations = @{}
+            favorites = @()
+            favoritesOnly = $false
         } | ConvertTo-Json -Depth 10
         $invalid = Send-Request PUT $path $headers $invalidBody
         Record-Test 'PUT invalid alert test' ($invalid.Status -eq 400) `
