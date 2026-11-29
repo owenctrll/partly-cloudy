@@ -555,7 +555,8 @@ private String getSentAlertKey(
             data.put("reservationId", reservationId);
             data.put("leaseExpiresAt", leaseExpiresAt);
             data.put("reservedAt", Timestamp.now());
-
+            data.put("expireAt", Timestamp.of(java.util.Date.from(java.time.Instant.now().plus(java.time.Duration.ofDays(7)))));
+            
             transaction.set(reference, data);
 
             return reservationId;
